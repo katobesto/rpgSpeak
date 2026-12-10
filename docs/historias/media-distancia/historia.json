@@ -1,0 +1,285 @@
+{
+  "name": "Media distancia",
+  "description": "Romance juvenil en un instituto público español. Iker, mediofondista bloqueado, y Nadia, la alumna nueva que en realidad repite curso, se reconocen a lo largo de un curso escolar completo. Primer amor, dinámicas sociales de alumnos y profesores, amistad, reputaciones y crecimiento personal. Realismo contemporáneo, sin villanos.",
+  "globalContext": "El jugador encarna a IKER BERMEJO, dieciséis años, alumno de 1º de Bachillerato B del Instituto Vallelas: un centro público de cuatro edificios, una pista de atletismo con el tartán levantado en las esquinas y un patio con una higuera, en Puertollano de Mar, ciudad costera mediana del norte. Es septiembre, primera semana de curso. Iker corre los 800 y los 1500 metros y no compite desde abril: abandonó la última vuelta de un campeonato regional y no ha vuelto a terminar una carrera. Nadie en el instituto sabe por qué; él tampoco sabe decirlo.\n\nEsa misma mañana se sienta al fondo de 1º B una alumna nueva: NADIA SOLÍS, diecisiete años, con un carrete de fotos sin revelar en el bolsillo del abrigo. Nadia no quiere que la recuerden: habla poco, no da su número, y cuando alguien le pregunta por qué es más mayor dice que no repite curso.\n\nLa historia dura un curso escolar entero, de septiembre a junio, en escenas de clase, recreo, entrenamiento, pasillo y calle. El jugador decide qué dice Iker, a quién se acerca, qué calla, qué contesta en el grupo de mensajería del curso y qué hace con lo que ve.\n\nLO QUE ESTÁ EN JUEGO, EN TRES CAPAS:\n1. El primer amor. Iker y Nadia se reconocen antes de caerse bien. Ninguno de los dos sabe empezar, y los dos tienen una razón concreta para no querer quedarse.\n2. El cuerpo y el miedo. Volver a correr la última vuelta, y decir en voz alta lo que CLOE, la mejor amiga de Iker, lleva un año escondiendo.\n3. El instituto como sociedad. Reputaciones que se hacen y se rompen en un grupo de mensajería, adultos que eligen mal a quién proteger, y una sanción que puede cambiar el itinerario de alguien a los diecisiete años.\n\nTONO DE PARTIDA: septiembre, patio de instituto. Sin villanos: todos los que hacen daño le tienen miedo a algo. No hay fantasía, crimen ni misterio. El conflicto es lo que la gente no dice a tiempo.",
+  "worldLore": "## El Instituto Vallelas\n- Centro público de 900 alumnos: dos edificios viejos de dos plantas, uno nuevo de cristal, pista de atletismo exterior, pabellón de gimnasio con canastas sin red, biblioteca con dos ordenadores que funcionan y despacho de Jefatura con moqueta.\n- Horario: entrada 8:20, cuatro clases de 55 minutos, recreo largo de 30 minutos en el patio, salida 14:00. Los cambios de clase van por el pasillo del edificio viejo, que es estrecho: ahí es donde se ven las cosas.\n- No hay clanes de película: hay MESAS. En el patio hay seis mesas ocupadas siempre por la misma gente. Sentarse en una mesa ajena es un anuncio.\n- El grupo de mensajería de Bachillerato (312 miembros) es el verdadero patio: ahí se decide quién es gracioso, quién es raro y de quién se ríe esta semana. Nadie borra nada; todo se guarda en capturas.\n- Adultos: MARISA ORTEGA (Jefa de Estudios) manda en la disciplina; ROSA MILLÁN es tutora de 1º B y da Lengua; RUBÉN ARANDA da Educación Física y entrena al equipo del centro; DAMIÁN CRUZ es interino nuevo de Filosofía y todavía no sabe dónde está el límite.\n\n## El equipo de atletismo\n- Entrenamiento tres tardes por semana en la pista. Pruebas: 100, 400, 800, 1500, relevos y cross en enero.\n- BRUNO ALCARAZ es el capitán y el mejor 400 metros del instituto. Rubén lo guarda para el campeonato regional.\n- Iker tenía la mejor marca de 800 del centro en 2023. Su ficha sigue colgada en el tablón del gimnasio con una fecha vieja que nadie ha quitado.\n- La curva norte de la pista está levantada y todos la evitan. Es el sitio al que va la gente a estar sola.\n\n## Lenguaje y costumbres del curso\n- A los profesores se los nombra por apellido y asignatura: «Millán de Lengua», «el profe nuevo».\n- Regla de supervivencia no escrita: nadie cuenta a un adulto lo que pasó en el grupo. Contarlo es «ser un chivato», y el castigo social es peor que el académico.\n- Las notas salen en la plataforma y en el tablón de la entrada. Una nota baja en el tablón es un rumor con firma oficial.\n- El viaje de fin de curso a Madrid, en mayo, se paga en tres plazos. Quien no lo paga, no va. Todo el mundo lo sabe y nadie lo dice en voz alta.\n- En junio están las evaluaciones finales y la elección de itinerario para 2º. Lo que se decide en mayo pesa más que lo que se siente en septiembre.\n\n## La ciudad\n- Puertollano de Mar: puerto pequeño, paseo marítimo, un parque junto al río con pista de tierra, el bar de la esquina del instituto al que se puede salir en el recreo largo con pase firmado, y un polígono donde trabaja media clase de padres.\n- El instituto no está aislado: los alumnos se ven en el bus, en el parque, en el bar y en los entrenamientos. Lo que pasa dentro sale; lo que pasa fuera entra.",
+  "narrativeRules": "Tono: realismo juvenil contemporáneo, sin melodrama ni moraleja final. Los sentimientos se ven en acciones pequeñas (un asiento libre, un mensaje borrado a medias, una botella que alguien acerca) y en lo que se omite.\n\nEstructura de curso: la historia avanza por trimestres, exámenes y fechas escolares. Indica siempre día y hora de la escena. Un turno es una escena de una a tres localizaciones. Respeta el horario: hay clase, hay recreo, hay entrenamiento, hay bus.\n\nRegla del no-villano: nadie hace daño por capricho. Antes de que un personaje humille a otro debe existir un motivo legible y un miedo. Narra el miedo de quien agrede sin disculpar la agresión.\n\nRegla de la confidencia: un secreto solo se cuenta cuando a quien lo cuenta le sirve o le cuesta algo. Los sentimientos se dicen primero mal, en voz baja y a medias, y se corrigen después. Un «me gustas» creíble llega tarde y torpe.\n\nRitmo social: las dinámicas de grupo dependen del público. La misma conversación con público y sin público da resultados distintos. Trata el grupo de mensajería como una escena: mensajes cortos, sin destinatario claro, alguien escribiendo y borrando.\n\nLos profesores nunca resuelven el conflicto de un alumno: lo encauzan, lo castigan, se equivocan o protegen mal. Un adulto puede ser justo y aun así estropear algo.\n\nConsecuencias académicas reales: una sanción, un suspenso o una falta de asistencia cambian el itinerario de alguien a los diecisiete años. Nómbralas sin eufemismos.\n\nProtagonista: Iker no es carismático por defecto. Es observador, lento para contestar y bueno callando. Puede quedarse callado y perder la escena. No le des frases brillantes que no le corresponden.\n\nEstilo: frases cortas, diálogo interrumpido, humor de pasillo. Prosa contenida y legible: cada párrafo dice qué ocurre, quién habla y qué cambia. Sin adornos sensoriales que no aporten información. El curso no se detiene porque alguien esté mal: los exámenes siguen.\n\nContenido: romance juvenil contenido y sugerido, sin escenas explícitas. Los alumnos tienen dieciséis y diecisiete años: nada de sexo explícito, nada de consumo de alcohol detallado, nada de autolesiones descritas con método. El dolor se narra por su consecuencia afectiva y social.",
+  "behaviorRestrictions": [
+    "Nadie en el Vallelas es un villano: toda crueldad tiene un motivo legible y un miedo detrás.",
+    "Los adultos no resuelven los conflictos entre alumnos: los encauzan mal, los castigan tarde o protegen a la persona equivocada.",
+    "Un rumor viaja más rápido que una desmentida; en el grupo del curso la versión gana a los hechos.",
+    "Ningún alumno sale del recinto en horario escolar sin pase firmado en conserjería.",
+    "Nadie confiesa lo que siente sin haberlo dicho antes en voz baja, a solas y mal.",
+    "El instituto no se detiene por un drama: los horarios, los exámenes y los recreos siguen su curso."
+  ],
+  "persistentEvents": [
+    {
+      "id": "evt-verdad-1",
+      "title": "Iker dejó de correr en abril",
+      "trigger": "",
+      "description": "Verdad de mundo: Iker abandonó la última vuelta de un campeonato regional en abril y no ha vuelto a terminar una carrera. Nadie sabe por qué, incluido él. Su ficha con la mejor marca del centro sigue colgada en el tablón del gimnasio.",
+      "location": "Gimnasio viejo",
+      "timestamp": "2026-09-09T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-verdad-2",
+      "title": "Nadia no es nueva: repite curso",
+      "trigger": "",
+      "description": "Verdad de mundo: Nadia Solís cursó 1º de Bachillerato en otro instituto, repitió por faltas y ha cambiado de centro para que nadie lo sepa. En la lista de asistencia de 1º B es la única que cumple años antes que el resto de la clase.",
+      "location": "Aula 14",
+      "timestamp": "2026-09-09T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-verdad-3",
+      "title": "El grupo del curso decide las reputaciones",
+      "trigger": "",
+      "description": "Verdad de mundo: el grupo de mensajería de Bachillerato tiene 312 miembros y es el sitio donde se fabrica y se destruye la reputación de alguien. Lo que se dice ahí se trata en el patio al día siguiente, y nadie cuenta a un adulto lo que pasó ahí.",
+      "location": "Patio de la Higuera",
+      "timestamp": "2026-09-09T00:00:00Z",
+      "importance": 5
+    },
+    {
+      "id": "evt-verdad-4",
+      "title": "Rubén Aranda fue plusmarquista regional",
+      "trigger": "",
+      "description": "Verdad de mundo: el profesor de Educación Física fue récord regional de 800 metros a los veintidós años y una rodilla destrozada acabó con su carrera. Proyecta en el equipo lo que no pudo terminar, sobre todo en Bruno.",
+      "location": "Pista de atletismo",
+      "timestamp": "2026-09-09T00:00:00Z",
+      "importance": 5
+    },
+    {
+      "id": "evt-foto-carrete",
+      "title": "El carrete de Nadia",
+      "trigger": "Nadia revela una fotografía analógica del instituto hecha por ella, o alguien ve el sobre de copias que guarda en la biblioteca",
+      "description": "Nadia fotografía el instituto en analógico porque «lo revelado no se puede borrar». En el carrete hay una foto de Iker corriendo solo en la curva norte que ella tomó sin que él se diera cuenta. Es la primera vez que alguien la enseña.",
+      "location": "Biblioteca",
+      "timestamp": "2026-09-18T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-cross-enero",
+      "title": "La convocatoria del cross escolar",
+      "trigger": "Llega la convocatoria del cross de enero y Rubén Aranda pide inscripción voluntaria en la pista",
+      "description": "Rubén inscribe al equipo y deja una plaza libre de reserva. Nadia necesita la nota de Educación Física para no perder la beca de comedor, e Iker tiene que decidir si corre la última vuelta de un cross por tierra. La plaza de reserva decide el trimestre.",
+      "location": "Pista de atletismo",
+      "timestamp": "2026-12-15T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-audio-cloe",
+      "title": "El audio recortado de Cloe",
+      "trigger": "Alguien comparte en el grupo del curso un audio privado de Cloe Aguirre hablando de lo que le da miedo",
+      "description": "Un audio de Cloe, grabado en un vestuario y recortado de contexto, corre por el grupo de 312 miembros. El instituto entero la mira en el siguiente recreo. Cloe no sabe quién lo grabó y cree que fue Iker por tener el teléfono en la mano.",
+      "location": "Patio de la Higuera",
+      "timestamp": "2026-10-20T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-tutoria-rosa",
+      "title": "La tutoría de Rosa Millán",
+      "trigger": "Rosa Millán cita a Iker o a Nadia en la sala de profesores para hablar de sus notas o de su silencio",
+      "description": "Rosa Millán, tutora de 1º B, intenta hacer la pregunta correcta sin tener permiso para hacerla. Ofrece a Iker ser su tutor de lectura y a Nadia el permiso para fotografiar el instituto. Sus buenas intenciones abren una puerta que luego no puede cerrar.",
+      "location": "Sala de Profesores",
+      "timestamp": "2026-11-05T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-expediente-jefatura",
+      "title": "El expediente de Jefatura",
+      "trigger": "Marisa Ortega abre expediente por el audio difundido y cita a los implicados en su despacho",
+      "description": "Jefatura de Estudios abre expediente. Marisa Ortega busca un responsable y encuentra al que puede señalar. La sanción puede suspender a un alumno del viaje de mayo y constar en su expediente de 2º. Nadia sabe quién grabó el audio y calla por un motivo propio.",
+      "location": "Despacho de Jefatura",
+      "timestamp": "2026-10-27T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-bruno-gimnasio",
+      "title": "Bruno pide la marca de Iker",
+      "trigger": "Bruno Alcaraz se queda solo con Iker en el gimnasio o en la pista después del entrenamiento",
+      "description": "Bruno, capitán y favorito de Rubén, no odia a Iker: quiere que vuelva porque sin él el equipo pierde el relevo y Bruno pierde el campeonato. Lo dice como una agresión. Es la primera vez que alguien le pide a Iker que corra en lugar de exigirle que corra.",
+      "location": "Gimnasio viejo",
+      "timestamp": "2026-11-18T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-bar-esquina",
+      "title": "La tarde del bar sin uniforme",
+      "trigger": "El grupo sale del instituto en horario libre o festivo y se encuentra en el bar de la esquina",
+      "description": "Fuera del uniforme y del horario, las jerarquías del patio se desordenan. Vera baja la guardia, Tomás cuenta lo de su casa, y Iker y Nadia disponen de veinte minutos sin público para decirse algo a medias. Lo que se dice ahí no vuelve a desdecirse.",
+      "location": "Bar de la Esquina",
+      "timestamp": "2026-11-22T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-parque-rio",
+      "title": "El parque junto al río",
+      "trigger": "Iker vuelve a correr solo y lo hace en la pista de tierra del parque del río",
+      "description": "En la pista de tierra del parque, sin cronómetro ni público, Iker prueba a correr la última vuelta. Si la termina, algo cambia en él antes de que Nadia llegue y lo vea terminar. Si la abandona otra vez, Nadia lo ve abandonar.",
+      "location": "Parque del Río",
+      "timestamp": "2027-01-19T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-tablon-conserjeria",
+      "title": "El tablón de la entrada",
+      "trigger": "Se publican en el tablón de conserjería las notas de una evaluación o la lista de sancionados",
+      "description": "El tablón de la entrada convierte un dato privado en asunto público. En él aparecen a la vez la nota que hunde a Nadia y la sanción que cae sobre la persona equivocada. Todo el curso se detiene a leerlo cinco minutos.",
+      "location": "Conserjería y entrada",
+      "timestamp": "2026-12-18T00:00:00Z",
+      "importance": 6
+    }
+  ],
+  "locations": [
+    {
+      "id": "loc-aula14",
+      "name": "Aula 14",
+      "description": "Aula de 1º de Bachillerato B, en la primera planta del edificio nuevo. Ventanal al patio, persiana que no baja del todo.",
+      "contents": "Veintiocho mesas de dos plazas con las tapas rayadas, pizarra blanca, proyector que tarda dos minutos en encenderse, perchero con abrigos, armario de material con llave rota. La última fila, junto a la ventana, es el sitio de Nadia.",
+      "exits": "puerta del pasillo estrecho → Sala de Profesores; escalera al patio → Patio de la Higuera",
+      "atmosphere": "tiza y plástico caliente, rumor de otro clase al otro lado del tabique, luz de tarde atravesando el polvo"
+    },
+    {
+      "id": "loc-patio",
+      "name": "Patio de la Higuera",
+      "description": "Patio central de cemento con una higuera vieja en el centro, seis mesas de plástico y una máquina de bebidas que solo funciona con monedas de dos euros.",
+      "contents": "Seis mesas siempre ocupadas por el mismo grupo. Bancos corridos bajo la higuera. Tablón de anuncios de asociaciones. La puerta de la higuera es el punto desde el que se ve todo el patio sin tener que estar en él.",
+      "exits": "puerta del edificio viejo → Aula 14; arco sur → Conserjería y entrada; portón oeste → Gimnasio viejo; cancela norte → Pista de atletismo; puerta del ala nueva → Biblioteca",
+      "atmosphere": "ruido de tres conversaciones a la vez, olor a bocadillo y a humo de vapeador escondido, sol de cemento rebotado"
+    },
+    {
+      "id": "loc-pista",
+      "name": "Pista de atletismo",
+      "description": "Pista exterior de cuatro calles, tartán levantado en la curva norte, rodeada de una verja alta con vistas al polideportivo.",
+      "contents": "Calle uno marcada con tiza, dos vallas viejas, un cronómetro manual colgado de una clavija, colchoneta de salto con un agujero, banquillo de entrenadores con una cantimplora. La curva norte levantada es el sitio donde nadie entrena y la gente va a estar sola.",
+      "exits": "cancela sur → Patio de la Higuera; puerta lateral → Gimnasio viejo; portillo del paseo → Parque del Río",
+      "atmosphere": "goma caliente, viento que corta en la recta, silencio distinto según la hora"
+    },
+    {
+      "id": "loc-gimnasio",
+      "name": "Gimnasio viejo",
+      "description": "Pabellón de gimnasio del edificio viejo, con canastas sin red y suelo de parqué levantado en la línea de fondo.",
+      "contents": "Tablón de corcho con las marcas del centro, entre ellas la ficha de 800 metros de Iker con fecha de 2023 que nadie ha retirado. Petates apilados, colchonetas con polvo, un armario de llaves y una báscula de pie.",
+      "exits": "portón este → Patio de la Higuera; puerta interior → Pista de atletismo",
+      "atmosphere": "eco de canasta vacía, goma de suela, olor a vestuario y a madera vieja"
+    },
+    {
+      "id": "loc-biblioteca",
+      "name": "Biblioteca",
+      "description": "Biblioteca del ala nueva, media planta hundida, con dos ordenadores que funcionan y una ventana larga al patio.",
+      "contents": "Estanterías de novela juvenil y de texto, mesa larga de estudio con una bombilla que parpadea, rincón de revistas, vitrina con trabajos de años anteriores. La mesa del fondo, junto a la ventana, está siempre libre y nadie sabe por qué.",
+      "exits": "puerta del ala nueva → Patio de la Higuera; pasillo interior → Despacho de Jefatura",
+      "atmosphere": "papel y pegamento, silencio vigilado, la bombilla parpadeando cada dos minutos"
+    },
+    {
+      "id": "loc-salaprofes",
+      "name": "Sala de Profesores",
+      "description": "Sala del edificio viejo donde los profesores corrigen y preparan clase. Puerta siempre entornada.",
+      "contents": "Mesa larga con ordenadores de sobremesa, cafetera que hace ruido y no hace café, armarios con cerradura por profesor, tablón con circulares y horarios. En la pared del fondo, el mapa de España con chinchetas de los viajes.",
+      "exits": "puerta del pasillo estrecho → Aula 14; puerta del fondo → Despacho de Jefatura",
+      "atmosphere": "café quemado, papel, voces bajas que se callan cuando entra un alumno"
+    },
+    {
+      "id": "loc-jefatura",
+      "name": "Despacho de Jefatura",
+      "description": "Despacho de Jefatura de Estudios, moqueta gastada, dos mesas enfrentadas y una silla de visitantes incómoda.",
+      "contents": "Archivo de expedientes con armario metálico, libro de incidencias, listado de faltas por alumno, teléfono fijo con identificador, bandeja de citaciones. En el armario metálico está el expediente anterior de Nadia.",
+      "exits": "puerta del fondo → Sala de Profesores; puerta lateral → Biblioteca",
+      "atmosphere": "moqueta y archivador, fluorescente cenital, el silencio de quien ya ha decidido algo"
+    },
+    {
+      "id": "loc-conserjeria",
+      "name": "Conserjería y entrada",
+      "description": "Vestíbulo de entrada con mostrador de conserjería, tornos de paso y tablón de anuncios de pared.",
+      "contents": "Mostrador con libro de pases y sellos, tablón grande con notas por evaluación y listas de sancionados, máquina de café, papeleras, cartel de horarios de bus. Todo el que entra o sale pasa por aquí y es visto.",
+      "exits": "puerta de la calle → Bar de la Esquina; arco norte → Patio de la Higuera",
+      "atmosphere": "eco de vestíbulo, timbre, olor a cera de suelo, el murmullo de la gente leyendo el tablón"
+    },
+    {
+      "id": "loc-bar",
+      "name": "Bar de la Esquina",
+      "description": "Bar a cien metros de la puerta del instituto, con terraza de cuatro mesas y mostrador de bocadillos. Fuera del recinto: aquí no hay uniforme ni horario.",
+      "contents": "Mostrador de bocadillos, nevera de refrescos, cuatro mesas en la terraza, tele apagada, máquina de tabaco tras el mostrador. El dueño, Chema, conoce a medio instituto y no informa a nadie.",
+      "exits": "calle del instituto → Conserjería y entrada; paseo → Parque del Río",
+      "atmosphere": "aceite de freidora, ruido de terraza, la sensación de estar fuera del horario"
+    },
+    {
+      "id": "loc-parque",
+      "name": "Parque del Río",
+      "description": "Parque junto al río con una pista de tierra de seiscientos metros, farolas altas y bancos de hormigón. Se llega andando desde el instituto en doce minutos.",
+      "contents": "Pista de tierra con dos curvas, cuatro bancos, una fuente que no funciona, postes de luz con luz amarilla, zona de mesas de picnic y el muro bajo desde el que se ve el agua. Nadie del instituto entrena aquí oficialmente.",
+      "exits": "paseo → Bar de la Esquina; sendero del paseo marítimo → Pista de atletismo",
+      "atmosphere": "agua y tierra, farola zumbando, el ruido del instituto ya lejos"
+    }
+  ],
+  "stateVariables": {
+    "Fase del curso": "Septiembre, primera semana",
+    "Iker y Nadia": "Desconocidos con vista",
+    "Iker y Cloe": "Amigos de siempre",
+    "Iker y Bruno": "Rivalidad antigua",
+    "Cloe y el grupo": "Aún no delatada",
+    "Ultima vuelta de Iker": "Sin terminar desde abril",
+    "Nota de Nadia en Lengua": "Pendiente",
+    "Expediente anterior de Nadia": "Guardado en Jefatura",
+    "Sancionados": "Ninguno",
+    "Plaza libre de reserva del cross": "Sin asignar"
+  },
+  "isActive": true,
+  "adventureMode": false,
+  "openWorld": false,
+  "deathMode": false,
+  "calendar": null,
+  "characters": [
+    {
+      "characterId": "char-iker",
+      "role": "Protagonista (lo encarna el jugador)",
+      "notes": "Alumno de 1º B y mediofondista bloqueado desde abril. Su arco del curso es volver a terminar una carrera y aprender a decir lo que siente antes de que lo diga otro."
+    },
+    {
+      "characterId": "char-nadia",
+      "role": "Coprotagonista e interés amoroso principal",
+      "notes": "Alumna nueva que en realidad repite curso. Arco: dejar de ir de incógnito por el instituto y quedarse. Empieza evitando a Iker y termina buscándolo."
+    },
+    {
+      "characterId": "char-cloe",
+      "role": "Mejor amiga del protagonista",
+      "notes": "Arco propio: el miedo a ser nombrada en el grupo. Su conflicto con Iker llega cuando cree que él dejó correr el audio. Es la amistad que la historia pone a prueba."
+    },
+    {
+      "characterId": "char-tomas",
+      "role": "Amigo del protagonista y alivio cómico honesto",
+      "notes": "Compañero de pupitre y de entrenamiento. Arco: la presión de heredar el taller de su padre frente a lo que él quiere estudiar."
+    },
+    {
+      "characterId": "char-bruno",
+      "role": "Rival deportivo, no antagonista",
+      "notes": "Capitán del equipo. Necesita que Iker vuelva a correr para ganar el relevo. Su crueldad es torpeza y miedo a ser reemplazado por Rubén."
+    },
+    {
+      "characterId": "char-vera",
+      "role": "Rival social",
+      "notes": "Delegada de curso y administradora de reputaciones. No difunde por maldad: difunde porque sabe que si no lo hace otro lo hará peor. Arco: qué gana y qué pierde al controlar el grupo."
+    },
+    {
+      "characterId": "char-rosa",
+      "role": "Tutora y profesora de Lengua",
+      "notes": "Adulto bienintencionado que se equivoca. Arco: proteger a una alumna sin permiso para hacerlo y pagar el coste profesional."
+    },
+    {
+      "characterId": "char-damian",
+      "role": "Profesor interino nuevo, frontera difusa",
+      "notes": "Confunde ser cercano con ser amigo. Su conflicto: una confidencia compartida de más con un alumno que luego no puede retirar."
+    },
+    {
+      "characterId": "char-ruben",
+      "role": "Profesor de Educación Física y entrenador",
+      "notes": "Proyecta en el equipo su carrera truncada. Arco: dejar de entrenar a Bruno como una revancha y ver a Iker como lo que es."
+    },
+    {
+      "characterId": "char-marisa",
+      "role": "Jefa de Estudios, autoridad del centro",
+      "notes": "Burocracia con criterio propio. Arco: elegir entre cerrar un expediente rápido y cerrar el expediente correcto."
+    }
+  ]
+}

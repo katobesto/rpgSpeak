@@ -494,6 +494,40 @@ export function detectFirstPersonNarration(content: string, wasNarrator: boolean
   return narration.slice(idx, idx + 90).replace(/\s+/g, ' ').trim();
 }
 
+/** ¿Debe examinarse la voz del turno anterior? Antes la condición era
+ *  `wasNarrator === narratorMode`, así que al ALTERNAR narrador→personaje una
+ *  narración en primera persona se quedaba sin corregir (A-P8): la voz que se
+ *  juzga es un hecho del texto, no del modo que toque ahora. La directiva se
+ *  redacta con el modo del turno ANTERIOR (ver buildVoiceCorrectionDirective).
+ *  Exportada para poder probar la condición de forma aislada. */
+export function shouldCheckPreviousVoice(wasNarrator: boolean, narratorMode: boolean): boolean {
+  return wasNarrator || wasNarrator === narratorMode;
+}
+
+// ─── Etiquetas técnicas: limpieza del texto visible ──────────────────────────
+//
+// El modelo cuela marcadores técnicos ([AFINIDAD:…], [UBICACION:…]) dentro de la
+// respuesta. El sistema los procesa, pero el hueco que dejaban se recortaba solo
+// por el final (`trimEnd()`), así que una etiqueta emitida como CABECERA dejaba
+// el mensaje empezando por una línea en blanco (C-B4/C-12). Además, cuando la
+// etiqueta caía entre dos párrafos el doble salto quedaba huérfano en medio.
+//
+// `which` permite retirar solo un tipo: la ubicación se parsea DESPUÉS (necesita
+// la etiqueta intacta) y se limpia después de persistirla.
+export function stripTechnicalTags(
+  content: string,
+  which: 'affinity' | 'location' | 'all' = 'all',
+): string {
+  let out = content;
+  if (which !== 'location') out = out.replace(/\[AFINIDAD:[^\]]*\]/gi, '');
+  if (which !== 'affinity') out = out.replace(/\[(?:UBICACI[OÓ]N|LOCATION):[^\]]*\]/gi, '');
+  return out
+    .replace(/[ \t]+\n/g, '\n') // espacios que quedan al final de una línea
+    .replace(/\n{3,}/g, '\n\n') // doble salto huérfano entre párrafos
+    .replace(/^\s+/, '') // hueco al PRINCIPIO (etiqueta en la cabecera)
+    .replace(/\s+$/, '');
+}
+
 // ─── Cabecera ambiental: normalización ────────────────────────────────────────
 //
 // Detecta una cabecera de pipes al principio de la respuesta. Es deliberadamente
@@ -999,17 +1033,16 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
 
     // ── Corrección de voz narrativa (stateless, un solo turno) ────────────────
     // Si la ÚLTIMA respuesta del asistente narró en primera persona, se inyecta
-    // una directiva correctiva. Solo cuando el modo del turno anterior coincide
-    // con el actual (corregir la voz del narrador no aplica si ahora habla un
-    // personaje, y viceversa).
+    // una directiva correctiva. El guardián corre también al cambiar de modo
+    // (ver shouldCheckPreviousVoice) y describe la voz del turno anterior.
     let voiceDirective: string | null = null;
     const lastAssistantMsg = [...historyForContext].reverse().find((m) => m.role === 'assistant');
     if (lastAssistantMsg?.content) {
       const wasNarrator = Boolean(lastAssistantMsg.metadata?.narrator);
-      if (wasNarrator === narratorMode) {
+      if (shouldCheckPreviousVoice(wasNarrator, narratorMode)) {
         const snippet = detectFirstPersonNarration(lastAssistantMsg.content, wasNarrator);
         if (snippet) {
-          voiceDirective = buildVoiceCorrectionDirective(snippet, narratorMode);
+          voiceDirective = buildVoiceCorrectionDirective(snippet, wasNarrator);
           console.warn(`[voice-guard] Primera persona en la narración del turno anterior: "${snippet}" — inyectando corrección`);
         }
       }
@@ -1056,6 +1089,12 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       summaryForTrimmed,
     });
 
+    // Parámetros avanzados de muestreo: solo se envían al proveedor si el
+    // interruptor maestro está activado. Con el bypass activo (default) la
+    // petición solo lleva temperatura y límite de tokens — los modelos
+    // modernos suelen rendir mejor sin penalizaciones explícitas.
+    const advanced = settings.advancedParamsEnabled === true;
+
     const request: GenerateRequest = {
       messages: finalMessages,
       model: modelId,
@@ -1066,12 +1105,12 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       maxTokens: resolvedMaxTokens,
       // Mismo patrón que temperature: el ajuste global manda sobre el valor por
       // personaje. El proveedor omite los controles incompatibles con el modelo.
-      topP: settings.generationTopP ?? activeChar?.llmParams?.topP,
-      topK: activeChar?.llmParams?.topK,
-      repetitionPenalty: settings.generationRepetitionPenalty ?? activeChar?.llmParams?.repetitionPenalty,
-      frequencyPenalty: settings.generationFrequencyPenalty ?? activeChar?.llmParams?.frequencyPenalty,
-      presencePenalty: settings.generationPresencePenalty ?? activeChar?.llmParams?.presencePenalty,
-      stopSequences: activeChar?.llmParams?.stopSequences,
+      topP:            advanced ? (settings.generationTopP ?? activeChar?.llmParams?.topP) : undefined,
+      topK:            advanced ? activeChar?.llmParams?.topK : undefined,
+      repetitionPenalty: advanced ? (settings.generationRepetitionPenalty ?? activeChar?.llmParams?.repetitionPenalty) : undefined,
+      frequencyPenalty:   advanced ? (settings.generationFrequencyPenalty ?? activeChar?.llmParams?.frequencyPenalty) : undefined,
+      presencePenalty:    advanced ? (settings.generationPresencePenalty ?? activeChar?.llmParams?.presencePenalty) : undefined,
+      stopSequences:   advanced ? activeChar?.llmParams?.stopSequences : undefined,
       stream: true,
       disableFallbacks: settings.disableFallbacks,
       reasoning: settings.reasoningEnabled
@@ -1192,7 +1231,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     if (useFastLlm && settings.fastLlmPostAnalysisEnabled && !aborted) {
       console.log(`[fast-llm] Analyzing exchange for conversation ${conversationId} (provider: ${settings.fastLlmProviderId}, model: ${settings.fastLlmModelId})`);
       // Strip any [AFINIDAD:...] tags the main LLM may have emitted — fast LLM handles affinity separately
-      cleanContent = accumulated.replace(/\[AFINIDAD:[^\]]+\]/gi, '').trimEnd();
+      cleanContent = stripTechnicalTags(accumulated, 'affinity');
       // Acota el análisis a los personajes que realmente intervienen en este
       // intercambio: el que responde (modo personaje) + cualquiera nombrado en la
       // respuesta o en el mensaje del jugador. Evita que personajes vinculados a
@@ -1245,22 +1284,36 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         const thinkMatches = [...thinkAccumulated.matchAll(AFFINITY_RE)];
         if (thinkMatches.length > 0) { tagMatches = thinkMatches; tagSource = 'think'; }
       }
-      for (const match of tagMatches) {
-        const name  = match[1].replace(/[*_]/g, '').trim();
-        const delta = parseInt(match[2], 10);
-        // Emparejado tolerante (nombre de pila, artículo omitido, markdown) —
-        // ver matchCharacterName en @rpgspeak/shared. Con match exacto estas
-        // etiquetas se descartaban en silencio y la afinidad quedaba congelada.
-        const found = matchCharacterName(name, allCharsInConv);
-        if (found) {
-          const currentAffinity = conversation.characters.find((l) => l.characterId === found.id)?.affinity ?? 50;
-          const newAffinity = Math.max(1, Math.min(100, currentAffinity + delta));
-          convRepo.updateCharacterAffinity(conversationId, found.id, newAffinity);
-          affinityUpdates.push({ characterId: found.id, newAffinity, previousAffinity: currentAffinity });
-          console.log(`[affinity] ${found.name}: ${currentAffinity} → ${newAffinity} (delta ${delta >= 0 ? '+' : ''}${delta})${tagSource === 'think' ? ' [desde <think>]' : ''}`);
-        } else {
-          console.warn(`[affinity] Etiqueta [AFINIDAD] con nombre desconocido: "${name}" (personajes válidos: ${allCharsInConv.map((c) => c.name).join(', ')})`);
-        }
+      // Acotado a los personajes de la ESCENA (C-3/A-P2.1): igual que la rama
+      // fast-LLM, una etiqueta sobre alguien vinculado a la conversación pero
+      // ausente del intercambio no debe mover su afinidad. El contexto de la
+      // conversación incluye su ficha, así que el modelo los etiquetaba por
+      // arrastre. Solo se pierde afinidad si el nombre no aparece ni en la
+      // respuesta ni en el mensaje del jugador (ver charsInScene).
+      const legacySceneChars = charsInScene(
+        allCharsInConv,
+        narratorMode ? null : character,
+        accumulated,
+        userMessageForAnalysis,
+      );
+      const { updates, excluded, unknown } = resolveLegacyAffinityTags(
+        tagMatches.map((m) => ({ name: m[1].replace(/[*_]/g, '').trim(), delta: parseInt(m[2], 10) })),
+        allCharsInConv,
+        legacySceneChars,
+        (id) => conversation.characters.find((l) => l.characterId === id)?.affinity ?? 50,
+      );
+      for (const update of updates) {
+        convRepo.updateCharacterAffinity(conversationId, update.characterId, update.newAffinity);
+        affinityUpdates.push(update);
+        const name = allCharsInConv.find((c) => c.id === update.characterId)?.name ?? update.characterId;
+        const delta = update.newAffinity - (update.previousAffinity ?? update.newAffinity);
+        console.log(`[affinity] ${name}: ${update.previousAffinity} → ${update.newAffinity} (delta ${delta >= 0 ? '+' : ''}${delta})${tagSource === 'think' ? ' [desde <think>]' : ''}`);
+      }
+      if (excluded.length > 0) {
+        console.log(`[affinity] Escena acotada a ${legacySceneChars.length}/${allCharsInConv.length} personaje(s); excluidos (ausentes): ${excluded.join(', ')}`);
+      }
+      for (const name of unknown) {
+        console.warn(`[affinity] Etiqueta [AFINIDAD] con nombre desconocido: "${name}" (personajes válidos: ${allCharsInConv.map((c) => c.name).join(', ')})`);
       }
       if (tagMatches.length === 0) {
         // Sin etiquetas este turno: normal en turnos triviales, sospechoso si se
@@ -1269,7 +1322,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       } else if (tagSource === 'think') {
         console.log(`[affinity] ${tagMatches.length} etiqueta(s) recuperada(s) del razonamiento <think> (modelo reasoning)`);
       }
-      cleanContent = accumulated.replace(/\[AFINIDAD:[^\]]+\]/gi, '').trimEnd();
+      cleanContent = stripTechnicalTags(accumulated, 'affinity');
     }
 
     // ── Parse [UBICACION:...] / [LOCATION:...] location tags ───────────────────
@@ -1291,7 +1344,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     if (locationMatches.length > 0) {
       locationUpdate = locationMatches[locationMatches.length - 1][1].trim();
       convRepo.updateLocation(conversationId, locationUpdate);
-      cleanContent = cleanContent.replace(LOCATION_RE, '').trimEnd();
+      cleanContent = stripTechnicalTags(cleanContent, 'location');
     }
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -1761,7 +1814,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
  * no recibe siquiera a los personajes ausentes y no puede asignarles afinidad ni
  * memoria.
  */
-function charsInScene(
+export function charsInScene(
   allChars:          Character[],
   responder:         Character | null,
   assistantResponse: string,
@@ -1780,6 +1833,55 @@ function charsInScene(
     }
   };
   return allChars.filter((c) => c.id === responder?.id || isMentioned(c.name));
+}
+
+export interface LegacyAffinityResolution {
+  updates: AffinityUpdate[];
+  /** Etiquetas sobre personajes vinculados a la conversación pero ausentes del intercambio. */
+  excluded: string[];
+  /** Etiquetas cuyo nombre no casa con ningún personaje de la conversación. */
+  unknown: string[];
+}
+
+/**
+ * Empareja las etiquetas [AFINIDAD:Nombre:±N] del turno con los personajes que
+ * de verdad intervienen en él (C-3/A-P2.1) y calcula la afinidad resultante.
+ * Puro: no toca la BD — el llamante persiste `updates` y emite los logs.
+ *
+ * El emparejado es tolerante (nombre de pila, artículo omitido, markdown): con
+ * match exacto las etiquetas se descartaban en silencio y la afinidad quedaba
+ * congelada (ver matchCharacterName en @rpgspeak/shared). Un personaje ausente
+ * de `sceneChars` se descarta aunque exista en la conversación: su ficha sigue
+ * en el contexto y el modelo lo etiquetaba por arrastre.
+ */
+export function resolveLegacyAffinityTags(
+  tags: ReadonlyArray<{ name: string; delta: number }>,
+  allChars: Character[],
+  sceneChars: Character[],
+  affinityOf: (characterId: string) => number,
+): LegacyAffinityResolution {
+  const resolution: LegacyAffinityResolution = { updates: [], excluded: [], unknown: [] };
+  // Varias etiquetas del mismo personaje en un turno se acumulan sobre el valor
+  // ya calculado, no sobre el que todavía está en BD.
+  const pending = new Map<string, number>();
+  for (const { name, delta } of tags) {
+    const found = matchCharacterName(name, allChars);
+    if (!found) {
+      resolution.unknown.push(name);
+      continue;
+    }
+    if (!sceneChars.some((c) => c.id === found.id)) {
+      resolution.excluded.push(found.name);
+      continue;
+    }
+    const currentAffinity = pending.get(found.id) ?? affinityOf(found.id);
+    const newAffinity = Math.max(1, Math.min(100, currentAffinity + delta));
+    pending.set(found.id, newAffinity);
+    const already = resolution.updates.find((u) => u.characterId === found.id);
+    if (already) already.newAffinity = newAffinity;
+    else resolution.updates.push({ characterId: found.id, newAffinity, previousAffinity: currentAffinity });
+  }
+  return resolution;
 }
 
 async function analyzeExchangeAsync(
@@ -2549,7 +2651,7 @@ const MEMORY_MIN_IMPORTANCE: Record<MemoryEntry['type'], number> = {
 // respuesta) resolvió la incoherencia. Incluye un ejemplo con un número real:
 // un placeholder abstracto ("importancia") es la puerta que llevaba a copiarlo
 // literal en vez de sustituirlo.
-const MEMORY_EXTRACTION_INSTRUCTION =
+export const MEMORY_EXTRACTION_INSTRUCTION =
   `\n\nADEMÁS: si algo de este fragmento merece recordarse de forma DURADERA (para conversaciones futuras, no solo para esta escena), añade una etiqueta por hecho, con el MISMO formato de pipes que arriba:\n` +
   `[MEMORIA:Nombre|tipo|importancia|descripción concisa en tercera persona]\n` +
   `Ejemplo real (fíjate en que "importancia" es un NÚMERO, no la palabra "importancia"): [MEMORIA:Rika|trauma|8|Rika reveló que su padre la abandonó de niña y aún le cuesta confiar]\n\n` +

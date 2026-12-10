@@ -20,7 +20,7 @@ import { AvatarCropModal } from '../characters/AvatarCropModal.tsx';
 
 type STab = 'appearance' | 'generation' | 'providers' | 'context' | 'voice' | 'users' | 'profile' | 'stats' | 'backup';
 
-const GENERATION_KEYS:    (keyof AppSettings)[] = ['defaultProviderId', 'defaultModelId', 'sendOnEnter', 'streamingEnabled', 'globalSystemPrompt', 'responseFormatPrompt', 'narratorPrompt', 'characterCoherencePrompt', 'livingWorldPrompt', 'sceneImagePrompt', 'charImagePrompt', 'backgroundImagePrompt', 'fastLlmEnabled', 'fastLlmProviderId', 'fastLlmModelId', 'fastLlmPreAnalysisEnabled', 'fastLlmPostAnalysisEnabled', 'fastLlmDebugMode', 'fastLlmAnalysisPrompt', 'affinitySystemPrompt', 'memoryInjectionPrompt', 'embeddingEnabled', 'embeddingProviderId', 'embeddingModel', 'contextIndexInjectionEnabled', 'contextIndexInjectionMaxItems', 'contextIndexInjectionPrompt', 'contextIndexPrompt', 'contextIndexContextSize', 'contextAutoExtractEnabled', 'contextAutoExtractInterval', 'contextAutoExtractProviderId', 'contextAutoExtractModelId', 'llmNsfwGuardEnabled', 'diceRefereeEnabled', 'worldStateAutoUpdateEnabled', 'sceneDirectorEnabled', 'autoSummariesEnabled', 'storyEventGenerationPrompt', 'storyLocationGenerationPrompt', 'narrationMediumPrompt', 'narrationShortPrompt', 'allowNsfw', 'nsfwBlockedMessage', 'summaryMaxLength', 'summaryBlockSize', 'disableFallbacks', 'reasoningEnabled', 'reasoningEffort', 'generationTemperature', 'generationTopP', 'generationFrequencyPenalty', 'generationRepetitionPenalty', 'generationPresencePenalty'];
+const GENERATION_KEYS:    (keyof AppSettings)[] = ['defaultProviderId', 'defaultModelId', 'sendOnEnter', 'streamingEnabled', 'globalSystemPrompt', 'responseFormatPrompt', 'narratorPrompt', 'characterCoherencePrompt', 'livingWorldPrompt', 'sceneImagePrompt', 'charImagePrompt', 'backgroundImagePrompt', 'fastLlmEnabled', 'fastLlmProviderId', 'fastLlmModelId', 'fastLlmPreAnalysisEnabled', 'fastLlmPostAnalysisEnabled', 'fastLlmDebugMode', 'fastLlmAnalysisPrompt', 'affinitySystemPrompt', 'memoryInjectionPrompt', 'embeddingEnabled', 'embeddingProviderId', 'embeddingModel', 'contextIndexInjectionEnabled', 'contextIndexInjectionMaxItems', 'contextIndexInjectionPrompt', 'contextIndexPrompt', 'contextIndexContextSize', 'contextAutoExtractEnabled', 'contextAutoExtractInterval', 'contextAutoExtractProviderId', 'contextAutoExtractModelId', 'llmNsfwGuardEnabled', 'diceRefereeEnabled', 'worldStateAutoUpdateEnabled', 'sceneDirectorEnabled', 'autoSummariesEnabled', 'storyEventGenerationPrompt', 'storyLocationGenerationPrompt', 'narrationMediumPrompt', 'narrationShortPrompt', 'allowNsfw', 'nsfwBlockedMessage', 'summaryMaxLength', 'summaryBlockSize', 'disableFallbacks', 'reasoningEnabled', 'reasoningEffort', 'advancedParamsEnabled', 'generationTemperature', 'generationTopP', 'generationFrequencyPenalty', 'generationRepetitionPenalty', 'generationPresencePenalty'];
 const CONTEXT_KEYS:       (keyof AppSettings)[] = ['contextStrategy', 'maxContextMessages', 'autoSummarizeThreshold', 'maxResponseTokens', 'defaultContextLength'];
 const INTEGRATIONS_KEYS:  (keyof AppSettings)[] = ['comfyUiUrl', 'imageProvider', 'imageProviderApiKey', 'pollinationsModel', 'geminiModel', 'falModel', 'comfyUiCfClientId', 'comfyUiCfClientSecret', 'bzComfyUrl', 'bzComfyApiToken', 'bzComfyWorkflow'];
 
@@ -30,15 +30,16 @@ const INTEGRATIONS_KEYS:  (keyof AppSettings)[] = ['comfyUiUrl', 'imageProvider'
 // low/medium/high). Enviar un valor no soportado hace fallar al servidor de
 // inferencia, así que el selector solo ofrece los válidos para el modelo
 // seleccionado y el proveedor los recorta además en el servidor.
-type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 const EFFORT_LABELS: Record<ReasoningEffort, string> = {
+  none: 'Desactivado (none)',
   low: 'Bajo (low)', medium: 'Medio (medium)', high: 'Alto (high)',
   xhigh: 'Muy alto (xhigh)', max: 'Máximo (max)',
 };
 function effortFamily(modelId: string | null): { allowed: ReasoningEffort[]; default: ReasoningEffort } {
   const id = modelId ?? '';
   if (/deepseek/i.test(id)) return { allowed: ['high', 'max'], default: 'high' };
-  if (/qwen/i.test(id))     return { allowed: ['low', 'medium', 'xhigh'], default: 'xhigh' };
+  if (/qwen/i.test(id))     return { allowed: ['none', 'low', 'medium', 'xhigh'], default: 'xhigh' };
   return { allowed: ['low', 'medium', 'high'], default: 'high' };
 }
 
@@ -303,7 +304,7 @@ export function SettingsPanel() {
                     />
                     <ToggleRow
                       label="Razonamiento (thinking) en el modelo principal"
-                      description="Activa el modo thinking en el modelo principal (parámetro reasoning_effort; DeepSeek añade además thinking:enabled). Mejora la coherencia y el seguimiento de detalles (objetos, ubicaciones), pero aumenta la latencia y el coste por respuesta. Solo funciona con modelos que soporten este modo."
+                      description="Activa el modo thinking en el modelo principal (parámetro reasoning_effort; DeepSeek añade además thinking:enabled). Mejora la coherencia y el seguimiento de detalles (objetos, ubicaciones), pero aumenta la latencia y el coste por respuesta. Solo funciona con modelos que soporten este modo. Al desactivarlo, los Qwen híbridos (p. ej. qwen3.8-flash-next) reciben reasoning_effort:'none' explícito, porque piensan por defecto y omitir el parámetro no los apaga."
                       checked={draft.reasoningEnabled ?? false}
                       onChange={(v) => update('reasoningEnabled', v)}
                     />
@@ -321,7 +322,7 @@ export function SettingsPanel() {
                         </select>
                         <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
                           Los niveles disponibles son los que reporta la familia del modelo por defecto
-                          (DeepSeek: high/max · Qwen: low/medium/xhigh · resto: low/medium/high).
+                          (DeepSeek: high/max · Qwen: none/low/medium/xhigh · resto: low/medium/high).
                           Si cambias de modelo, el esfuerzo se ajusta automáticamente al equivalente válido.
                         </p>
                       </div>
@@ -380,8 +381,16 @@ export function SettingsPanel() {
                         Avanzado — top_p / penalizaciones de repetición
                       </summary>
                       <div className="mt-2 space-y-3 pl-3 border-l border-border">
+                        <div className={draft.advancedParamsEnabled ? '' : 'opacity-50 pointer-events-none select-none'}>
+                        <ToggleRow
+                          label="Activar parámetros avanzados"
+                          description="Si está desactivado, los controles de abajo NO se envían al proveedor: solo viajan temperatura y límite de tokens. Déjalo apagado salvo que necesites penalizaciones o top_p explícitos."
+                          checked={draft.advancedParamsEnabled ?? false}
+                          onChange={(v) => update('advancedParamsEnabled', v)}
+                        />
                         <Input
                           type="number" min={1} max={2} step={0.01}
+                          disabled={!draft.advancedParamsEnabled}
                           label="Penalización por repetición"
                           value={draft.generationRepetitionPenalty ?? 1.1}
                           onChange={(e) => {
@@ -393,6 +402,7 @@ export function SettingsPanel() {
                         <div>
                           <Input
                             type="number" min={0} max={1} step={0.05}
+                            disabled={!draft.advancedParamsEnabled}
                             label="Top P (nucleus sampling)"
                             value={draft.generationTopP ?? 1.0}
                             onChange={(e) => update('generationTopP', Number(e.target.value))}
@@ -405,6 +415,7 @@ export function SettingsPanel() {
                         <div>
                           <Input
                             type="number" min={-2} max={2} step={0.1}
+                            disabled={!draft.advancedParamsEnabled}
                             label="Frequency penalty"
                             value={draft.generationFrequencyPenalty ?? 0}
                             onChange={(e) => update('generationFrequencyPenalty', Number(e.target.value))}
@@ -419,6 +430,7 @@ export function SettingsPanel() {
                         <div>
                           <Input
                             type="number" min={-2} max={2} step={0.1}
+                            disabled={!draft.advancedParamsEnabled}
                             label="Presence penalty"
                             value={draft.generationPresencePenalty ?? 0}
                             onChange={(e) => update('generationPresencePenalty', Number(e.target.value))}
@@ -433,6 +445,7 @@ export function SettingsPanel() {
                         <p className="text-[10px] text-text-muted">
                           Valores negativos hacen lo contrario (fomentan la repetición) — normalmente no interesa aquí. 0 = desactivado. Ninguno de los tres corrige la complacencia por sí solo: son apuestas estadísticas que se combinan con la temperatura y con la directiva de "Coherencia del personaje" de más abajo.
                         </p>
+                        </div>
                       </div>
                     </details>
                   </Section>

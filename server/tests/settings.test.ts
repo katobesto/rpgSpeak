@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { sql } from 'drizzle-orm';
 import { initDb } from '../src/db/index.js';
 import { settingsRoutes } from '../src/modules/settings/settings.routes.js';
+import { runMigrations } from '../src/db/migrations.js';
 
 test('sampling settings persist zero/low temperatures and reject invalid values atomically', async () => {
   const db = initDb(':memory:');
@@ -32,4 +33,38 @@ test('sampling settings persist zero/low temperatures and reject invalid values 
     assert.equal(saved.generationTemperature, 0.35);
     assert.equal(saved.generationRepetitionPenalty, 1.12);
   } finally { await app.close(); }
+});
+
+// Parche de viaje para instalaciones existentes: el prompt guardado en Ajustes
+// no se actualiza solo porque cambie el default del código (C-13 de los prompts).
+const SAVED_MEMORY_PROMPT = `## Hechos establecidos
+
+Los siguientes eventos ocurrieron con este jugador:
+
+{{MEMORIAS}}
+
+Reglas de coherencia:
+— Si se te entregó un objeto, lo tienes encima ahora mismo.
+— Si hiciste una promesa o juraste algo, lo recuerdas y actúas en consecuencia.`;
+
+test('the pending-promise rule reaches installations that already saved the memory prompt', async () => {
+  const db = initDb(':memory:');
+  db.run(sql`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+  db.run(sql`INSERT INTO settings (key, value, updated_at)
+             VALUES ('memoryInjectionPrompt', ${JSON.stringify(SAVED_MEMORY_PROMPT)}, datetime('now'))`);
+
+  const read = (): string =>
+    JSON.parse(db.get<{ value: string }>(sql`SELECT value FROM settings WHERE key = 'memoryInjectionPrompt'`)!.value);
+
+  runMigrations(db);
+  const first = read();
+  assert.match(first, /Una promesa pendiente sigue pendiente/);
+  // El texto guardado por el usuario se conserva: el parche solo inserta.
+  assert.match(first, /— Si hiciste una promesa o juraste algo, lo recuerdas y actúas en consecuencia/);
+
+  // runMigrations corre en cada arranque: la viñeta no puede duplicarse.
+  runMigrations(db);
+  const second = read();
+  assert.equal(second, first);
+  assert.equal(second.split('Una promesa pendiente sigue pendiente').length - 1, 1);
 });

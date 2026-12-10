@@ -1,0 +1,347 @@
+{
+  "name": "El Yunque y el Acebo",
+  "description": "Fantasía épica política entre dos pueblos que compartieron un juramento durante 312 años: los elfos del bosque de Silvaneth y los enanos de las minas de Kazad-Brolum. La tregua que sustituyó al juramento vence en cuarenta y un días, la Llave Mayor del archivo común ha desaparecido y algo se despierta bajo la Gran Veta. Un elfo degradado y una guardiana enana tienen que encontrar el acta original antes de que su ausencia decida una guerra.",
+  "globalContext": "El jugador encarna a THAELIN AMIROTH, elfo de ciento dieciocho años, cantor degradado del Círculo del Acebo de Silvaneth. Hace doce años, en el rito de cierre del Juramento de Yunque y Acebo, Thaelin sostuvo la nota equivocada durante once segundos y la frontera sur ardió. Desde entonces no se le permite cantar por encima del segundo círculo, y su nombre se escribe sin linaje.\n\nLa partida arranca en Bruma del año 1247, doce años exactos después de la ruptura. El jugador despierta en el Puente de Raíces, el único suelo neutral entre el bosque y las minas, con una carta sellada con ceniza que no recuerda haber recibido. El sello lleva dos emblemas a la vez: el acebo de Silvaneth y el yunque de Kazad-Brolum. Ninguna persona viva tiene derecho a sellar con ambos.\n\nSITUACIÓN DE PARTIDA\n- El Juramento de Yunque y Acebo rigió 312 años y se rompió hace doce. No hay paz firmada: solo una tregua que vence en Yunque, el último mes del año. Faltan cuarenta y un días.\n- Kazad-Brolum reclama reparaciones. Su última caravana de retorno no salió de las minas: cuarenta y un enanos sin nombre tallado. Korim, Rey bajo la Piedra, exige un nombre y una cabeza.\n- Silvaneth se niega a pagar sin prueba. Aelar Amiroth, Archicanciller y padre de Thaelin, negocia en secreto y ha prohibido a su hijo pisar el Alto.\n- Dun-Aelirsh, el reino elfo gris, no reclama nada: espera. Su canciller Saelith ha pedido formalmente el Juicio de Piedra, un rito de guerra que los dos pueblos creían extinguido.\n- Bajo la Gran Veta algo se mueve. Los mineros oyen un golpe regular donde no hay veta. Orin, un minero de diecinueve años, es el único que volvió de la galería ciega, y no sabe describir lo que oyó.\n\nLO QUE EL JUGADOR PUEDE MOVER\n- La Llave Mayor, que abre la Cripta de los Nombres, ha desaparecido de su nicho. Sin ella nadie puede leer el acta original del Juramento, y sin acta nadie puede decir quién lo rompió.\n- El acta es la única prueba de quién cantó mal hace doce años. Thaelin lleva doce años cargando una culpa que quizá no es suya.\n- Dagna Yrknasol, guardiana de la Cripta, ha subido a la superficie a buscar la Llave. Es la primera enana en veinte años que pisa el Puente sin delegación, y nadie sabe que lleva un rompe-sellos sin terminar en el zurrón.\n- Baelor, factor de Valdemar, vende mapas de las minas a Silvaneth y madera de canto a Kazad-Brolum. Le interesa que la tregua dure lo justo para cerrar dos contratos más.\n\nLO QUE ESTÁ EN JUEGO\n1. La tregua: si vence sin acta, hay guerra entre el bosque y la piedra, y Dun-Aelirsh la gana sin pelear.\n2. La culpa de Thaelin: doce años de degradación pueden ser un error, un chivo expiatorio o un delito que él cometió sin saberlo.\n3. Lo que despierta bajo la Gran Veta: la guerra de hace doce años no lo creó, lo lindó. Si los dos pueblos se matan arriba, nadie baja a cerrarlo.\n4. El nombre de Thaelin: puede recuperar su linaje, o ganarse uno propio tallado en piedra, que vale más.\n\nPRIMERA ESCENA: el Puente al amanecer, niebla baja, la carta en la mano del jugador y Dagna ya sentada en la barandilla, esperándolo, como si llevara toda la noche allí.",
+  "worldLore": "## El mundo: Vhelm\n- Una franja de tierra entre dos muros: el bosque de Silvaneth al norte y las tierras altas de Kazad al sur. Todo lo importante ocurre en los treinta kilómetros que los separan.\n- Clima de frontera: inviernos duros, otoños larguísimos. La niebla del valle sube hasta el Puente durante casi todo Bruma.\n\n## Geografía\n- Alto de Silvaneth: capital elfa construida dentro de once acebos vivos. Se sube por rampas de cuerda. Nadie vive en el suelo: dormir en la tierra es un insulto o un duelo.\n- Puente de Raíces: arco de piedra enana sobre el río Tannel, atravesado por dos raíces de acebo. Suelo neutral por tratado. Único lugar donde un elfo y un enano pueden jurar sin romper su propia ley.\n- Bosque Gris de Dun-Aelirsh: tejos y caliza. Los elfos grises no cantan: silban.\n- Valdemar: ciudad franca del valle, cuatro mil habitantes, mayoría humana. Única plaza donde los tres pueblos compran y nadie jura.\n- Umbral de Piedra: puerta de las minas. La Puerta de Hierro solo se cierra desde dentro.\n- Kazad-Brolum: ciudad enana bajo tierra. Sala del Yunque (trono y consejo), Forja del Fuego Pálido, Cripta de los Nombres, La Gran Veta.\n- Pozo de la Raíz Quemada: cráter de la guerra de hace doce años. Nada ha crecido allí desde entonces, y eso es el dato político más discutido del mundo.\n\n## Razas\n### Elfos\n- Dos naciones, una sangre. Silvaneth (altos, acebos, canto) y Dun-Aelirsh (grises, tejos, silbo). Se llaman primos y se soportan mal.\n- Viven entre 700 y 900 años. Un elfo de 120 es joven: no tiene voto en su casa hasta los 200.\n- No heredan apellido: lo ganan. El linaje se escribe detrás del nombre y se puede perder por decreto del Círculo.\n- Regla de duelo elfo: no se nombra a un muerto hasta que su casa ha terminado el canto. Nombrarlo antes lo borra.\n### Enanos\n- Tres ciudades bajo tierra: Kazad-Brolum (la mayor), Urs-Kemmar (abandonada hace ochenta años) y Tumba Sorda (fuera del mapa de la historia).\n- Apellido igual a obra. Una enana se llama Yrknasol si su familia ha tallado la Llave Mayor. El apellido se pierde si la obra se pierde.\n- No cuentan años: cuentan turnos de trabajo. Un enano dice «cuatro vetas» donde un humano diría «sesenta años».\n- Regla de duelo enano: quien muere bajo tierra pertenece a la Cripta. Su nombre se talla, y mientras no esté tallado no se pronuncia en voz alta.\n### Humanos\n- Mayoría en Valdemar. Viven unos setenta años, y por eso llevan la contabilidad de la guerra: prestan, fían, archivan y recuerdan fechas que los inmortales olvidan.\n### Los sin nombre\n- No es una raza: son los muertos bajo tierra cuyo nombre nadie talló. En Kazad-Brolum son un problema legal, porque un nombre sin tallar sigue contando como vivo.\n\n## Magia: el Llamado\n- Dos maneras de pedirle algo al mundo, y el mundo siempre cobra.\n- Canto (elfos de Silvaneth): se pide permiso. El mundo acepta o no. El coste es tiempo y memoria: un canto mayor borra un año de recuerdos a quien lo entona.\n- Golpe (enanos): se obliga con geometría, medida y peso. El coste es material y cuerpo: un golpe mayor cuesta un hueso o una veta entera.\n- Silbo (Dun-Aelirsh): variante del canto que no pide permiso: engaña. Nadie admite usarlo, y todos lo usan.\n- Nadie puede usar canto y golpe. El que lo intenta muere en el segundo intento. Hay un cadáver conservado en la Cripta que lo demuestra.\n- La deuda se paga en la misma escena o queda abierta. Una deuda abierta se cobra sola, y no pregunta cuándo.\n\n## Política\n- El Juramento de Yunque y Acebo: paz, comercio de metal por madera viva, arbitraje obligatorio en el Puente, y la Cripta como archivo común de los dos pueblos. Riguió 312 años.\n- El acta original está sellada en la Cripta de los Nombres. Solo la Llave Mayor la abre, y la Llave solo puede fundirla un enano y templarla un elfo.\n- Consejo de las Siete Heridas: siete sillas, cuatro elfas y tres enanas. Necesita seis votos para firmar la paz. Saelith tiene silla y no la ocupa desde hace doce años.\n- Silvaneth: gobierno del Círculo del Acebo. Aelar Amiroth es Archicanciller desde hace treinta años.\n- Kazad-Brolum: Korim es Rey bajo la Piedra, elegido por la Veta y no por sangre. Su poder dura mientras la veta rinda.\n- Dun-Aelirsh: cancillería sin título. Saelith gobierna sin oposición porque nadie quiere el puesto.\n- Valdemar: consejo de gremios. Baelor es factor de la plaza: no vota, pero financia a quien vota.\n\n## Deudas abiertas del mundo\n- Doce años sin acta: cada pueblo cuenta la ruptura a su manera y enseña esa versión a sus niños.\n- La caravana enana perdida: cuarenta y un nombres sin tallar, y por tanto cuarenta y un vivos legales.\n- La galería ciega: los mineros oyen un golpe regular donde no hay veta. Nadie ha vuelto de ella dos veces.\n- El acebo plantado sobre el arco: nadie sabe quién lo plantó, y el tratado no contempla que el Puente pueda estar vivo.",
+  "narrativeRules": "Tono: fantasía épica política, no épica de elegidos. Los ejércitos se deciden en salas cerradas, y un rito mal ejecutado pesa más que un duelo ganado.\n- No hay profecía. Hay precedentes: el mundo cita el Juramento como un abogado cita una ley, y discute su interpretación.\n- Toda victoria de escena tiene un coste político visible: un favor, un nombre, una deuda o una silla perdida.\n- La violencia es rápida, sucia y cara. Un duelo creíble dura cuatro segundos y deja una consecuencia para el resto de la vida.\n- Los dos pueblos son correctos desde dentro. El narrador no decide quién tiene razón: deja que el jugador la pague.\n- La magia nunca es gratis ni decorativa: si alguien canta o golpea, alguien paga en el mismo turno.\n- Los humanos no son decorado: prestan, fían, archivan, y la guerra es su negocio.\n- Los antagonistas no son malvados. Korim defiende a los suyos, Saelith quiere que su pueblo deje de ser el primo pobre, Aelar quiere que su hijo siga vivo, Baelor quiere que la tregua dure lo justo.\n- Nada se resuelve con un discurso. Se resuelve con un nombre pronunciado, un sello roto, una deuda pagada o un nombre tallado en piedra.\n- Las escenas políticas se juegan con protocolo: quién se sienta, quién habla primero, quién no mira, quién llega tarde.\n- Motor emocional de la historia: Thaelin y su padre. Aelar lo degradó en público para salvarlo en privado, y nunca se lo dijo.\n- Legibilidad: prosa sencilla y directa. Cada párrafo dice qué ocurre, quién habla y qué cambia. Un detalle sensorial por párrafo como máximo, solo si aporta información. Nada de presagios, misterios ni lenguaje vago: el narrador solo describe lo observable.\n- Una verdad nueva por tramo. El contenido del acta del Juramento es la última en revelarse.\n- El mapa es cerrado: los caminos entre el bosque y las minas son los que son, y cruzar una frontera sin invitación es un acto con consecuencias legales.",
+  "behaviorRestrictions": [
+    "La magia siempre cobra una deuda concreta y visible: nadie entona un canto ni ejecuta un golpe sin pagar algo en la misma escena o quedar endeudado.",
+    "Ningún elfo puede mentir en el Puente de Raíces: es suelo neutral por tratado, y jurar allí vincula a su casa entera.",
+    "Ningún enano entrega el nombre de su familia antes de que el portador lo pronuncie él primero; arrancar un nombre por la fuerza anula cualquier contrato.",
+    "Quien muere bajo tierra pertenece a la Cripta de los Nombres: mientras su nombre no esté tallado, legalmente sigue vivo y puede heredar.",
+    "Los elfos de Dun-Aelirsh no pisan el bosque de Silvaneth sin invitación: cruzar la senda vetada es un acto de guerra imputable a su cancillería.",
+    "Baelor nunca da una orden ni participa en un combate: compra deudas, nombres y mapas, y deja que otros firmen lo que él financia."
+  ],
+  "persistentEvents": [
+    {
+      "id": "evt-verdad-1",
+      "title": "El Juramento rigió 312 años y se rompió hace doce",
+      "trigger": "",
+      "description": "Verdad de mundo: el Juramento de Yunque y Acebo fue el único marco legal entre el bosque y la piedra durante 312 años. Se rompió hace doce en el rito de cierre, y desde entonces no hay paz firmada, solo una tregua con fecha de vencimiento.",
+      "location": "Sala del Yunque",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-verdad-2",
+      "title": "El Llamado siempre cobra deuda",
+      "trigger": "",
+      "description": "Verdad de mundo: la magia de Vhelm no es un poder, es un trato. El canto paga con memoria y tiempo; el golpe paga con hueso y material. Una deuda no pagada en la misma escena queda abierta y se cobra sola.",
+      "location": "Alto de Silvaneth",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-verdad-3",
+      "title": "Valdemar arma a los dos bandos",
+      "trigger": "",
+      "description": "Verdad de mundo: Baelor, factor de la plaza, vende mapas de las minas a Silvaneth y madera de canto a Kazad-Brolum. Su beneficio depende de que la tregua dure lo justo para cerrar dos contratos más, nunca de quién gane.",
+      "location": "Valdemar",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-verdad-4",
+      "title": "Algo se despierta bajo la Gran Veta",
+      "trigger": "",
+      "description": "Verdad de mundo: en la galería ciega, donde no hay veta, los mineros oyen un golpe regular. La guerra de hace doce años no lo creó: lo lindó. Nadie que haya entrado dos veces ha vuelto a salir igual.",
+      "location": "La Gran Veta",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-destino-1",
+      "title": "Falta la Llave Mayor de su nicho",
+      "trigger": "Si la guardiana de la Cripta revisa el nicho de la Llave Mayor, o si alguien intenta abrir el acta del Juramento",
+      "description": "La Llave Mayor ha desaparecido de la Cripta sin forzar la cerradura. Sin ella nadie puede leer el acta original del Juramento, y sin acta nadie puede probar quién lo rompió. El robo es anterior a la caravana perdida.",
+      "location": "Cripta de los Nombres",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-destino-2",
+      "title": "La raíz quemada vuelve a brotar",
+      "trigger": "Si el jugador entra en el Pozo de la Raíz Quemada, o si alguien lleva allí una muestra de tierra enana",
+      "description": "Por primera vez en doce años crece un brote de acebo en el cráter, y crece hacia abajo. El brote señala el túnel por donde algo bajó, o subió, la noche de la ruptura.",
+      "location": "Pozo de la Raíz Quemada",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-destino-3",
+      "title": "Korim convoca el Consejo de las Siete Heridas",
+      "trigger": "Si pasa un día de juego sin que Kazad-Brolum reciba un nombre en reparación, o si el jugador pide arbitraje en el Puente",
+      "description": "Korim ocupa las tres sillas enanas y exige voto para romper el Juramento. Con cuatro votos elfos divididos, la paz depende de una sola silla: la de Saelith, que nadie ha visto en doce años.",
+      "location": "Sala del Yunque",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-destino-4",
+      "title": "Saelith exige el Juicio de Piedra",
+      "trigger": "Si el jugador cruza la senda vetada hacia el Bosque Gris, o si Saelith consigue una copia del acta sin leer",
+      "description": "La canciller gris pide formalmente el Juicio de Piedra: un rito en que dos pueblos pelean por un solo campeón y el perdedor pierde su asiento en el Consejo. Lo pide no para ganar la guerra, sino para que Dun-Aelirsh deje de ser el árbitro silencioso.",
+      "location": "Bosque Gris de Dun-Aelirsh",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-destino-5",
+      "title": "Thaelin es citado ante el Círculo del Acebo",
+      "trigger": "Si el jugador canta por encima del segundo círculo, o si alguien presenta la carta sellada con ceniza ante el Círculo",
+      "description": "El Círculo llama a Thaelin a juicio de degradación: un cantor sin linaje que actúa en la frontera puede ser entregado a Kazad-Brolum como reparación. Su propio padre firma la citación.",
+      "location": "Alto de Silvaneth",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-destino-6",
+      "title": "La Puerta de Hierro se cierra desde dentro",
+      "trigger": "Si el jugador intenta entrar o salir de las minas después de la convocatoria del Consejo",
+      "description": "El Umbral de Piedra se cierra con la Puerta de Hierro, que solo cierra por dentro. Nadie de fuera puede abrirla: alguien dentro ha decidido que Kazad-Brolum no quiere testigos.",
+      "location": "Umbral de Piedra",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-destino-7",
+      "title": "Se corta el Puente de Raíces",
+      "trigger": "Si dos delegaciones se cruzan en el arco, o si alguien miente en suelo neutral",
+      "description": "Una de las dos raíces de acebo que atraviesan el arco se seca de golpe. El Puente deja de ser suelo neutral: a partir de ahí, cada paso en el arco es territorio de quien lo pisa primero.",
+      "location": "Puente de Raíces",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-destino-8",
+      "title": "Vaska enciende el rompe-sellos",
+      "trigger": "Si el jugador consigue una copia del sello del acta, o si Dagna le entrega su zurrón",
+      "description": "La ingeniera Vaska termina el rompe-sellos que la Cripta prohibió fabricar: una llave falsa que abre el nicho sin romperlo. Abrirlo sin dejar marca borra la prueba del robo y crea una prueba nueva.",
+      "location": "Forja del Fuego Pálido",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-destino-9",
+      "title": "En Valdemar se venden mapas de las minas",
+      "trigger": "Si el jugador pregunta por planos de Kazad-Brolum, o si alguien paga por información en la plaza",
+      "description": "Aparece a la venta un plano exacto de la Gran Veta, con la galería ciega marcada. Solo lo tenía la caravana perdida. Alguien lo sacó de sus bolsillos, y eso significa que alguien bajó con ellos.",
+      "location": "Valdemar",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 6
+    }
+  ],
+  "locations": [
+    {
+      "id": "loc-alto",
+      "name": "Alto de Silvaneth",
+      "description": "Capital elfa construida dentro de once acebos vivos, a cuarenta metros del suelo. Las casas son cámaras talladas en la madera viva, unidas por pasarelas de cuerda trenzada.",
+      "contents": "El Círculo del Acebo: once sillas de rama viva alrededor de un hueco central por donde entra la lluvia. Archivo de cantos en láminas de corteza. Viviendas de las casas con linaje. En la base del tronco mayor, la Sala de los Nombres Perdidos, donde se guardan los linajes retirados. Prohibido dormir en el suelo.",
+      "exits": "rampa de cuerdas en espiral → Puente de Raíces; senda vetada entre tejos → Bosque Gris de Dun-Aelirsh",
+      "atmosphere": "resina y lluvia fría, cuerdas tensas que crujen bajo el peso, silencio que no es vacío sino escucha"
+    },
+    {
+      "id": "loc-puente",
+      "name": "Puente de Raíces",
+      "description": "Arco de piedra enana sobre el río Tannel, atravesado por dos raíces vivas de acebo. Suelo neutral por tratado: el único lugar donde elfos y enanos pueden jurar sin romper su ley.",
+      "contents": "Doce pasos de losa encajada sin argamasa. En el centro, la Piedra de Arbitraje, con los dos emblemas tallados: acebo y yunque. Dos bancos de piedra, un farol de aceite que alguien enciende cada noche y nunca se sabe quién. Postes con cuerdas para atar cargas. Bajo el arco, vado y barcas.",
+      "exits": "rampa de cuerdas en espiral → Alto de Silvaneth; camino del valle → Valdemar; vereda del tejo → Bosque Gris de Dun-Aelirsh",
+      "atmosphere": "niebla baja subiendo del río, agua golpeando la piedra, el crujido de la madera viva trabajando dentro del arco"
+    },
+    {
+      "id": "loc-bosquegris",
+      "name": "Bosque Gris de Dun-Aelirsh",
+      "description": "Bosque de tejos sobre caliza, siempre en penumbra. Capital itinerante de los elfos grises: sus casas se mueven y nada se clava en el suelo.",
+      "contents": "Campamento permanente de tiendas de cuero gris sin estacas, atadas a las ramas. La Cancillería es una tienda más grande, sin puerta. Mercado de intercambio de silbos: partituras en hueso pulido. Ningún archivo escrito: todo se guarda en memoria cantada en voz baja. Prohibido encender fuego.",
+      "exits": "vereda del tejo → Puente de Raíces; senda vetada entre tejos → Alto de Silvaneth",
+      "atmosphere": "silencio de aguja, caliza húmeda, un silbo lejano que responde a otro más lejano, olor a tejo amargo"
+    },
+    {
+      "id": "loc-valdemar",
+      "name": "Valdemar",
+      "description": "Ciudad franca del valle, cuatro mil habitantes, mayoría humana. La única plaza donde los tres pueblos compran, y el único sitio del mapa donde nadie jura.",
+      "contents": "Plaza del mercado con pesos sellados por el concejo. Factoría de Baelor: almacén, escritorio y libro de deudas. Posada del Carro Invertido. Templo sin dios, con una estantería de fechas. Concejo de gremios en el ayuntamiento de ladrillo. Barrio elfo de alquiler, barrio enano de sótanos alquilados. Ninguno es barrio propio: son favores.",
+      "exits": "camino del valle → Puente de Raíces; puerta norte → Umbral de Piedra; camino quemado → Pozo de la Raíz Quemada",
+      "atmosphere": "humo de cocina y hierro caliente, regateo en tres lenguas, contabilidad leída en voz alta para que nadie niegue una deuda"
+    },
+    {
+      "id": "loc-umbral",
+      "name": "Umbral de Piedra",
+      "description": "Puerta de las minas de Kazad-Brolum: un portón de hierro negro de seis metros encajado en la roca. La Puerta de Hierro solo se cierra desde dentro.",
+      "contents": "Casa de guardia con doce camas, siempre ocupadas a medias. Oficina de aduanas con báscula y libro de entradas. Depósito de cargas retenidas. Rampa descendente con doce mil peldaños contados y marcados cada cien. Tablón de los sin nombre, con los tallados y los pendientes.",
+      "exits": "puerta norte → Valdemar; túnel descendente → Sala del Yunque; galería de carros → Forja del Fuego Pálido",
+      "atmosphere": "corriente de aire fría y constante, olor a piedra mojada y a hierro, el eco de los carros llegando antes que los carros"
+    },
+    {
+      "id": "loc-forja",
+      "name": "Forja del Fuego Pálido",
+      "description": "Taller mayor de Kazad-Brolum, excavado alrededor de un pozo de calor natural. Aquí se funde lo que la Veta da y se templó la Llave Mayor hace 312 años.",
+      "contents": "Cuatro yunques y una fragua que no se apaga desde hace ochenta años. Banco de medidas con patrones de brazo y de dedo. Banco de llaves, con los nichos vacíos de las que ya no existen. Taller de Vaska, en el rincón menos iluminado, con piezas que no están en el inventario. Prohibido fabricar llaves sin número de encargo.",
+      "exits": "galería de carros → Umbral de Piedra; túnel de carros → La Gran Veta",
+      "atmosphere": "calor seco que cambia de dirección, martillos sonando a distintas horas como un reloj, grasa y polvo de hierro en el paladar"
+    },
+    {
+      "id": "loc-sala",
+      "name": "Sala del Yunque",
+      "description": "Sala del trono y del consejo bajo la piedra. Excavada en una cámara natural de techo altísimo, sostenida por pilares tallados que imitan árboles.",
+      "contents": "El Yunque del Rey sobre una tarima de tres peldaños. Las siete sillas del Consejo de las Siete Heridas: cuatro de madera traída del bosque y tres de piedra. Tablón de reparaciones, con lo que Kazad-Brolum reclama escrito en piedra. Puerta del Trono Vacante, siempre cerrada. Galería superior para quien observa sin derecho a hablar.",
+      "exits": "túnel descendente → Umbral de Piedra; corredor de pilares → Cripta de los Nombres; escalinata de la Veta → La Gran Veta",
+      "atmosphere": "voces que se alargan bajo el techo, piedra pulida fría al tacto, las cuatro sillas de madera oliendo a resina en un sitio donde no hay árboles"
+    },
+    {
+      "id": "loc-cripta",
+      "name": "Cripta de los Nombres",
+      "description": "Archivo funerario y legal de Kazad-Brolum, y archivo común del Juramento. Aquí se talla el nombre de cada enano muerto bajo tierra, y aquí está sellado el acta original del tratado.",
+      "contents": "Muros con miles de nombres tallados en columnas, con los espacios pendientes sin rellenar. El nicho de la Llave Mayor, con la cerradura intacta. La caja de piedra del acta, sellada con los dos emblemas. Estantería de los sin nombre, con fichas de madera. El cadáver conservado de quien intentó cantar y golpear a la vez, expuesto como advertencia legal.",
+      "exits": "corredor de pilares → Sala del Yunque; escalera sellada → Pozo de la Raíz Quemada",
+      "atmosphere": "aire quieto y seco, polvo de talla reciente en algunos nichos, el sonido de un cincel trabajando a lo lejos y siempre demasiado cerca"
+    },
+    {
+      "id": "loc-veta",
+      "name": "La Gran Veta",
+      "description": "Mina principal de Kazad-Brolum y fuente del poder de su rey: la veta decide a quién sostiene. Se trabaja en turnos de ocho horas marcados con cencerros.",
+      "contents": "Galería principal de doscientos pasos con veta visible a la altura del pecho. Pozos de ventilación verticales. Estación de carros con doce vagonetas. Escalinata que sube a la Sala del Yunque. Al fondo, la galería ciega: un túnel que se corta en roca viva, atravesado con tablones, donde no hay veta y hay un golpe regular.",
+      "exits": "escalinata de la Veta → Sala del Yunque; túnel de carros → Forja del Fuego Pálido; galería de los minadores → Pozo de la Raíz Quemada",
+      "atmosphere": "golpes lejanos con ritmo de trabajo, polvo metálico, la lámpara de aceite temblando cuando pasa un carro, y abajo un segundo ritmo que no es de nadie"
+    },
+    {
+      "id": "loc-pozo",
+      "name": "Pozo de la Raíz Quemada",
+      "description": "Cráter de la guerra de hace doce años, donde la frontera sur ardió en once segundos. Un hoyo de cien pasos de diámetro con el fondo cristalizado por el calor.",
+      "contents": "Fondo de vidrio verde por la arena fundida. Restos de la barrera de canto: doce estelas rotas, cada una del lado equivocado. Trinchera enana colapsada con herramientas sin dueño. Huesos de animales pero ningún cuerpo: eso es lo que nadie sabe explicar. En el borde, la boca de la escalera sellada que sube a la Cripta. Y desde hace unos días, un brote de acebo creciendo hacia abajo.",
+      "exits": "camino quemado → Valdemar; galería de los minadores → La Gran Veta; escalera sellada → Cripta de los Nombres",
+      "atmosphere": "silencio de fondo, vidrio crujiendo bajo las botas, aire sin olor en un sitio donde ardió algo enorme, y el brote verde moviéndose cuando nadie lo mira"
+    }
+  ],
+  "stateVariables": {
+    "Fase": "Doce anos del Juramento roto, Bruma",
+    "Tregua vence en": "41 dias, en Yunque",
+    "Alianza de Yunque y Acebo": "Rota, sin paz firmada",
+    "Thaelin y Dagna": "Aliados forzados en el Puente",
+    "Thaelin y el Circulo del Acebo": "Degradado, citado a juicio",
+    "Thaelin y Aelar": "Padre e hijo sin hablarse",
+    "Llave Mayor": "Desaparecida, cerradura intacta",
+    "Korim": "Exige un nombre y una cabeza",
+    "Saelith": "Pide el Juicio de Piedra",
+    "Gran Veta": "Golpe regular en la galeria ciega",
+    "Caravana enana perdida": "41 nombres sin tallar",
+    "Armas de Valdemar": "Fluyen a los dos bandos"
+  },
+  "isActive": true,
+  "adventureMode": false,
+  "openWorld": false,
+  "deathMode": false,
+  "calendar": {
+    "name": "Calendario del Yunque y el Acebo",
+    "months": [
+      "Hiel",
+      "Deshielo",
+      "Brote",
+      "Agua Alta",
+      "Flor",
+      "Sega",
+      "Sol Alto",
+      "Cosecha",
+      "Bruma",
+      "Caída",
+      "Escarcha",
+      "Yunque"
+    ],
+    "daysPerMonth": [
+      30,
+      30,
+      30,
+      29,
+      30,
+      30,
+      30,
+      29,
+      30,
+      30,
+      30,
+      29
+    ],
+    "weekdays": [
+      "Mano",
+      "Vela",
+      "Carro",
+      "Hoja",
+      "Piedra",
+      "Humo",
+      "Silencio"
+    ],
+    "seasons": [
+      "Invierno",
+      "Invierno",
+      "Primavera",
+      "Primavera",
+      "Primavera",
+      "Verano",
+      "Verano",
+      "Verano",
+      "Otoño",
+      "Otoño",
+      "Otoño",
+      "Invierno"
+    ],
+    "moonCycleDays": 31,
+    "startYear": 1247,
+    "startMonth": 8,
+    "startDay": 14,
+    "startMinuteOfDay": 360,
+    "startWeekdayIndex": 0,
+    "startMoonDay": 6
+  },
+  "characters": [
+    {
+      "characterId": "char-thaelin",
+      "role": "Protagonista (lo encarna el jugador)",
+      "notes": "Cantor elfo degradado hace doce años por sostener la nota equivocada en el rito de cierre. Su arco: descubrir si su culpa fue real, prestada o fabricada, y ganarse un nombre propio en vez de recuperar el viejo."
+    },
+    {
+      "characterId": "char-dagna",
+      "role": "Coprotagonista e interés amoroso principal",
+      "notes": "Guardiana enana de la Cripta de los Nombres, primera en veinte años en pisar el Puente sin delegación. Arco: dejar de custodiar muertos para defender vivos. Desconfía del canto y necesita que Thaelin cante."
+    },
+    {
+      "characterId": "char-nimriel",
+      "role": "Aliada: archivista y sanadora elfa",
+      "notes": "Custodia la única copia incompleta del acta. Arco: descubrir que copiar también es traicionar, y decidir si entrega su copia sabiendo que la destruye como prueba."
+    },
+    {
+      "characterId": "char-vaska",
+      "role": "Aliada: ingeniera rompe-sellos",
+      "notes": "Fabrica la llave falsa que abre el nicho sin dejar marca. Arco: una artesana que solo sabe arreglar lo prohibido. Su humor es la válvula del grupo; su error es fabricar sin preguntar para qué."
+    },
+    {
+      "characterId": "char-maerwen",
+      "role": "Secundaria: guardabosques de la frontera",
+      "notes": "Vigila la senda vetada y puede declararla cruzada, lo que dispara el Juicio de Piedra. Arco: cumplir la ley que sabe injusta. Obedece por miedo a ser la única que la cumple."
+    },
+    {
+      "characterId": "char-orin",
+      "role": "Secundario: minero testigo",
+      "notes": "El único que volvió de la galería ciega. Trae el dato que abre el Pozo: el golpe tiene el ritmo de un canto. Arco: pasar de testigo asustado a testigo que declara en el Consejo."
+    },
+    {
+      "characterId": "char-korim",
+      "role": "Antagonista político: Rey bajo la Piedra",
+      "notes": "No busca la guerra: busca cuarenta y un nombres tallados. Arco: un rey cuyo poder depende de una veta que se agota, y que puede elegir la guerra porque la paz no lo sostiene."
+    },
+    {
+      "characterId": "char-saelith",
+      "role": "Antagonista principal: canciller de Dun-Aelirsh",
+      "notes": "Quiere romper el Juramento para que su pueblo deje de ser el árbitro pobre de dos primos ricos. Arco: la independencia a cambio de una guerra. Es la única que puede votar la paz y no la votará gratis."
+    },
+    {
+      "characterId": "char-aelar",
+      "role": "Antagonista íntimo: Archicanciller y padre del protagonista",
+      "notes": "Degradó a su hijo en público para salvarlo en privado y nunca se lo dijo. Arco: un político que confunde proteger con decidir. Su firma abre el juicio contra Thaelin."
+    },
+    {
+      "characterId": "char-baelor",
+      "role": "Antagonista económico: factor de Valdemar",
+      "notes": "Arma a los dos bandos y vende el plano de la galería ciega. Arco: demostrar que la guerra no la empiezan los que la pelean. Nunca da una orden: financia la del otro."
+    }
+  ]
+}

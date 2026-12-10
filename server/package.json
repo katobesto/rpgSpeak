@@ -10,6 +10,7 @@
     "start": "node dist/index.js",
     "lint": "eslint src --ext .ts",
     "test": "tsx --test tests/*.test.ts",
+    "dump:prompts": "tsx scripts/dump-prompts.ts",
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {

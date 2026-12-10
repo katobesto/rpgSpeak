@@ -97,6 +97,19 @@ test('local Qwen thinking retains sampling; DeepSeek thinking omits it', async (
   assert.deepEqual(deepseek.thinking, { type: 'enabled' });
 });
 
+test('Qwen hybrid: thinking off sends reasoning_effort none; effort none is accepted when enabled', async () => {
+  // Qwen híbrido piensa por defecto: desactivar exige enviar 'none' explícito.
+  const off = await capture(new OpenAIProvider({ baseUrl: 'http://test' }, 'openai'), request);
+  assert.equal(off.reasoning_effort, 'none');
+  assert.equal(off.thinking, undefined);
+  // Con thinking activado y esfuerzo 'none' elegido, la familia Qwen lo acepta tal cual.
+  const none = await capture(new OpenAIProvider({ baseUrl: 'http://test' }, 'openai'), { ...request, reasoning: { enabled: true, effort: 'none' as const } });
+  assert.equal(none.reasoning_effort, 'none');
+  // Otros modelos sin reasoning no reciben el parámetro (no lo entienden).
+  const llama = await capture(new OpenAIProvider({ baseUrl: 'http://test' }, 'lmstudio'), { ...request, model: 'llama-3.2-3b' });
+  assert.equal(llama.reasoning_effort, undefined);
+});
+
 test('OpenRouter disables fallback at provider.allow_fallbacks', async () => {
   const body = await capture(new OpenAIProvider({ baseUrl: 'http://test' }, 'openrouter'), { ...request, disableFallbacks: true });
   assert.deepEqual(body.provider, { allow_fallbacks: false });

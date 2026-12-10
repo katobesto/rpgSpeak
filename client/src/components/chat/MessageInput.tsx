@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { settingsApi } from '../../api/settings.ts';
 import type { Character } from '@rpgspeak/shared';
 import { Avatar } from '../ui/Avatar.tsx';
+import { ModelSelector } from './ModelSelector.tsx';
 
 interface MessageInputProps {
   characters: Character[];
@@ -87,6 +88,7 @@ export function MessageInput({ characters, activeCharacterId, onCharacterChange,
           y en móvil no siempre cabe junto al selector — que baje de línea en vez
           de desbordar o achicar el selector hasta ilegible. */}
       <div className="flex items-center justify-between flex-wrap gap-y-1.5 mb-2">
+      <div className="flex items-center gap-3 min-w-0">
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setShowCharMenu((v) => !v)}
@@ -141,6 +143,8 @@ export function MessageInput({ characters, activeCharacterId, onCharacterChange,
             ))}
           </div>
         )}
+      </div>
+      <ModelSelector />
       </div>
       {rightSlot && <div className="flex-shrink-0">{rightSlot}</div>}
       </div>

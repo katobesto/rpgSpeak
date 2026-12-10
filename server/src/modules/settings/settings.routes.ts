@@ -13,6 +13,7 @@ const WORKFLOWS_DIR = path.join(PROJECT_ROOT, 'data', 'comfy-workflows');
 const service = new SettingsService();
 
 const generationSettingsSchema = z.object({
+  advancedParamsEnabled: z.boolean().optional(),
   generationTemperature: z.number().finite().min(0).max(2).optional(),
   generationTopP: z.number().finite().min(0).max(1).optional(),
   generationRepetitionPenalty: z.number().finite().min(1).max(2).optional(),

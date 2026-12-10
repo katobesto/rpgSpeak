@@ -130,7 +130,7 @@ function buildSingleCharIdentityBlock(activeName: string): string {
 // Instrucción estática: garantiza que las descripciones de gestos y acciones
 // físicas vayan siempre en tercera persona, incluso en modo personaje (donde
 // el diálogo va en primera persona). Cacheada junto con el bloque de personaje.
-const GESTURE_FORMAT_INSTRUCTION =
+export const GESTURE_FORMAT_INSTRUCTION =
   `## Acciones (solo si el formato las permite)\n` +
   `Describe gestos y acciones del personaje en tercera persona entre asteriscos. El diálogo hablado va en primera persona; al jugador te diriges en segunda persona. No uses paréntesis para acciones: están reservados a notas OOC. Si el formato exige solo diálogo, no añadas narración.`;
 
@@ -381,7 +381,7 @@ function buildPresenceLedgerBlock(
 // El historial lleva cada intervención de personaje prefijada con `**Nombre:**`
 // (ver formatHistoryMessage). Sin esta nota, el personaje activo tiende a
 // imitar el prefijo y a "firmarse" a sí mismo en sus respuestas.
-const HISTORY_ATTRIBUTION_NOTE =
+export const HISTORY_ATTRIBUTION_NOTE =
   `## Etiquetas de hablante en el historial\n` +
   `En el historial de la conversación, cada intervención de un personaje va precedida de su nombre en negrita (\`**Nombre:**\`) para dejar claro quién dijo cada cosa. Es solo una marca del registro:\n` +
   `- Úsala para saber qué dijiste TÚ y qué dijeron OTROS personajes en turnos anteriores.\n` +
@@ -403,17 +403,18 @@ const HISTORY_ATTRIBUTION_NOTE =
 // emocional lo normal es emitir ±1/±2; omitir queda para turnos triviales.
 // Antes ("si nada relevante cambió, NO pongas etiqueta") el modelo casi nunca
 // la emitía y la relación quedaba congelada.
-const AFFINITY_SELF_REPORT_INSTRUCTION =
+export const AFFINITY_SELF_REPORT_INSTRUCTION =
   `## ACTUALIZACIÓN DE AFINIDAD — MARCADOR TÉCNICO OBLIGATORIO\n` +
   `No hay analizador externo: ERES TÚ quien registra los cambios de afinidad emitiendo una etiqueta técnica.\n` +
-  `IMPORTANTE — la etiqueta NO es diálogo, narración ni adulación: el sistema la extrae y la BORRA antes de mostrar tu respuesta al jugador. Las reglas de "calibración interna", "contexto silencioso" y anti-adulación NO se aplican a esta etiqueta — emitirla nunca las viola. Es la ÚNICA vía por la que la relación puede evolucionar: si no la emites, la afinidad queda congelada aunque la escena la haya movido.\n` +
+  `IMPORTANTE — la etiqueta NO es diálogo, narración ni adulación: el sistema la extrae y la BORRA antes de mostrar tu respuesta al jugador. No la limitan la regla de formato («responde solo con las palabras que tu personaje dice en voz alta»), ni las de "calibración interna", "contexto silencioso" y anti-adulación: emitirla nunca las viola. Va en su propia línea, después del último párrafo visible, sin romper el cierre de la escena. Es la ÚNICA vía por la que la relación puede evolucionar: si no la emites, la afinidad queda congelada aunque la escena la haya movido.\n` +
   `Al FINAL de tu respuesta visible (NUNCA dentro del razonamiento interno), en una línea propia:\n` +
   `[AFINIDAD:NombreExacto:+N]   (usa -N si empeora)\n` +
   `CALIBRACIÓN:\n` +
   `- La relación se mueve a pasos PEQUEÑOS, pero SE MUEVE: en un turno con carga emocional real (ayuda, regalo, confianza compartida, humor cómplice, roce, decepción o conflicto), lo normal es emitir ±1 o ±2. Reservar la etiqueta solo para momentos épicos es un ERROR — congelaría la relación.\n` +
   `- +3 a +5 para un momento significativo (confianza real, ayuda genuina); +6 a +10 SOLO para hechos excepcionales (salvar la vida, sacrificio, confesión sincera y correspondida). Negativos simétricos para frialdad, ofensas, traición o avances no deseados.\n` +
   `- Omite la etiqueta SOLO en turnos triviales sin carga emocional (saludos, logística, preguntas neutras al mundo).\n` +
-  `- Nombre EXACTO del personaje; una etiqueta por personaje afectado. No menciones ni expliques la etiqueta en la narrativa.`;
+  `- Nombre EXACTO del personaje; una etiqueta por personaje afectado. Solo personajes presentes en la escena o que intervienen en este turno: NUNCA un personaje ausente. No menciones ni expliques la etiqueta en la narrativa.\n` +
+  `- Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad: como mucho la mantienen. Solo un hecho nuevo (otra ofensa, un desprecio, una traición) la baja. Si en este turno el jugador se ha disculpado, la etiqueta no puede ser negativa.`;
 
 // ── Muerte del jugador — modo "Regreso después de la muerte" ─────────────────
 //
@@ -486,15 +487,21 @@ function buildDeathLoopDirective(loop: DeathLoopState): string {
 //   · Aperturas recientes: las primeras palabras de sus últimos turnos. Es el
 //     patrón de repetición más visible en rol por IA — "el mismo recurso
 //     atmosférico para empezar cada vez.
-//   · Frases repetidas: un fragmento de 5 palabras que aparece igual en dos o
+//   · Frases repetidas: un fragmento de 4 palabras que aparece igual en dos o
 //     más de sus últimos turnos — una muletilla o giro que se ha instalado sin
-//     que nadie lo pidiera.
+//     que nadie lo pidiera. Con 5 palabras no se detectaban las fórmulas de
+//     cuatro («como si le hubieras…»): la regla existía pero nunca disparaba.
+//     El tope de MAX_FLAGGED_PHRASES y el requisito de ≥2 turnos distintos
+//     acotan los falsos positivos.
 // Ninguna de las dos requiere IA para detectarse; por eso vive aquí y no en el
 // director de escena (que sí necesita una llamada al LLM).
 
 const RECENT_TURNS_FOR_VARIETY = 6;
 const OPENING_WORDS = 9;
-const NGRAM_SIZE = 5;
+// Palabras comparadas entre aperturas: coincidencia parcial, no exacta. Con 4
+// palabras exactas «Rika se queda a…» / «Rika se queda con…» no disparaban.
+const OPENING_MATCH_WORDS = 3;
+const NGRAM_SIZE = 4;
 const MAX_FLAGGED_PHRASES = 3;
 
 /** Quita markdown y la etiqueta de hablante ("**Nombre:**") para comparar solo
@@ -542,7 +549,7 @@ export function buildVarietyBlock(
   // Aperturas: las últimas 3, si al menos dos tienen contenido real.
   const openings = ownTurns.slice(-3).map((t) => firstWords(t, OPENING_WORDS)).filter((o) => o.length > 8);
   const repeatedOpenings = openings.filter((opening, i) =>
-    openings.some((other, j) => i !== j && firstWords(opening, 4).toLowerCase() === firstWords(other, 4).toLowerCase()));
+    openings.some((other, j) => i !== j && firstWords(opening, OPENING_MATCH_WORDS).toLowerCase() === firstWords(other, OPENING_MATCH_WORDS).toLowerCase()));
   const uniqueOpenings = [...new Set(repeatedOpenings)];
 
   // Frases repetidas: n-gramas que aparecen en ≥2 turnos DISTINTOS.
@@ -789,13 +796,22 @@ function buildWorldHeaderBlock(header: string): string {
 // (ubicación + instrucción [UBICACION:...]) y de objetos establecidos. Un solo
 // bloque reduce la fatiga de directivas en el footer (menos bloques "REGLA
 // ABSOLUTA" compitiendo entre sí) y ahorra un mensaje del presupuesto.
-function buildSceneCoherenceBlock(currentLocation: string | null | undefined, narratorMode = false): string {
+export function buildSceneCoherenceBlock(currentLocation: string | null | undefined, narratorMode = false): string {
   const location = currentLocation?.trim();
+  // La instrucción de [UBICACION:…] choca con el formato de solo diálogo del
+  // modo personaje (A-P3): ahí el personaje no puede emitir etiquetas, así que
+  // se le pide reaccionar en el lugar actual y el desplazamiento queda en manos
+  // del narrador. La red de seguridad de ubicación es de configuración (D3).
+  const locationLine = location
+    ? narratorMode
+      ? `Ubicación actual: **${location}**. Narra los desplazamientos; si la escena cambia de sitio, emite [UBICACION:nuevo lugar] en esta misma respuesta.\n`
+      : `Ubicación actual: **${location}**. No cambies de lugar por tu cuenta: si el turno implica un desplazamiento, limítate a reaccionar en el lugar actual.\n`
+    : narratorMode
+      ? `Si estableces un lugar, indica [UBICACION:nombre del lugar].\n`
+      : `Si el turno implica un desplazamiento, reacciona en el lugar actual: no cambies de escena por tu cuenta.\n`;
   return `## Continuidad de escena\n` +
-    (location
-      ? `Ubicación actual: **${location}**. Narra los desplazamientos; si cambia, indica [UBICACION:nuevo lugar].\n`
-      : `Si estableces un lugar, indica [UBICACION:nombre del lugar].\n`) +
-    `Conserva los objetos, sus propiedades y quién los lleva. No inventes detalles para rellenar lagunas.` +
+    locationLine +
+    `Conserva los objetos, sus propiedades y quién los tiene ahora mismo; un objeto no cambia de manos ni reaparece solo. No inventes detalles para rellenar lagunas.` +
     (narratorMode ? ` La narración va en tercera persona; la primera persona solo en diálogo atribuido a su hablante.` : '');
 }
 
@@ -966,6 +982,9 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     // fichas y localizable en el debug). La sección de conocimiento solo se
     // añade con varios personajes en escena.
     if (charBlocks.length > 0) systemParts.push(buildNarratorIdentityBlock(charBlocks.length > 1));
+    // El formato de acciones es un contrato del modo narrador: aquí las acciones
+    // van entre asteriscos y la narración en tercera persona.
+    systemParts.push(GESTURE_FORMAT_INSTRUCTION);
 
   } else {
     // ── Bloques COMPARTIDOS entre personajes primero (prefix-cache) ──────────
@@ -981,7 +1000,11 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     if (responseFormatPrompt?.trim()) {
       systemParts.push(responseFormatPrompt.trim());
     }
-    systemParts.push(`${GESTURE_FORMAT_INSTRUCTION}\n\n${HISTORY_ATTRIBUTION_NOTE}`);
+    // El formato del modo personaje es SOLO diálogo: inyectar aquí la guía de
+    // gestos contradecía a responseFormatPrompt en el mismo system message (§0)
+    // y el modelo resolvía la contradicción turno a turno. La guía de gestos
+    // vive ahora en el modo narrador; este push se mantiene único.
+    systemParts.push(HISTORY_ATTRIBUTION_NOTE);
     if (adventureMode) {
       systemParts.push(ADVENTURE_CONTEXT_NOTICE);
     }

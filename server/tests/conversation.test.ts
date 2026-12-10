@@ -7,6 +7,8 @@ import { buildContext, buildVarietyBlock } from '../src/core/conversation/contex
 import { trimContext, trimContextWithSummary, estimateContextTokens } from '../src/core/conversation/context-trimmer.js';
 import { CONVERSATION_PROMPTS, resolveConversationPrompt } from '../src/modules/settings/conversation-prompts.js';
 import { ProviderRepository } from '../src/modules/providers/provider.repository.js';
+import { stripTechnicalTags, charsInScene, resolveLegacyAffinityTags, shouldCheckPreviousVoice } from '../src/core/conversation/engine.js';
+import { buildSyncPayload } from '../src/modules/generate/generate.routes.js';
 
 // Base aislada en memoria: ninguna prueba abre los datos de una partida real.
 const db = initDb(':memory:');
@@ -255,4 +257,234 @@ test('without embeddings, lexical overlap with the current action still filters'
   const fullText = full.messages.map((m) => m.content).join('\n');
   assert.match(fullText, /La deuda con el herrero/);
   assert.match(fullText, /Fiesta en el pueblo/);
+});
+
+test('technical tags never reach the visible content, not even as the first line', () => {
+  // C-1/C-2/C-12: el strip solo recortaba por el final, así que una etiqueta
+  // emitida como cabecera dejaba el mensaje empezando por una línea en blanco.
+  assert.equal(stripTechnicalTags('[AFINIDAD:Aria:+2]\n\nHola'), 'Hola');
+  assert.equal(stripTechnicalTags('[AFINIDAD:Aria:+2]\nHola'), 'Hola');
+  assert.equal(stripTechnicalTags('Hola\n\n[AFINIDAD:Aria:+2]'), 'Hola');
+  assert.equal(stripTechnicalTags('Hola\n\n[AFINIDAD:Aria:-1]\n[AFINIDAD:Bren:+2]'), 'Hola');
+  // Etiqueta entre párrafos: no deja doble salto huérfano en medio.
+  assert.equal(stripTechnicalTags('Hola\n\n[UBICACION:Lab]\n\nMundo'), 'Hola\n\nMundo');
+  assert.equal(stripTechnicalTags('Hola\n\n[UBICACIÓN:Lab]\n\nMundo'), 'Hola\n\nMundo');
+  assert.equal(stripTechnicalTags('[LOCATION:Lab] Mundo'), 'Mundo');
+  // La ubicación debe seguir intacta mientras se parsea (orden del motor).
+  assert.equal(stripTechnicalTags('Hola [UBICACION:Lab]', 'affinity'), 'Hola [UBICACION:Lab]');
+  assert.equal(stripTechnicalTags('Hola [AFINIDAD:Aria:+2]', 'location'), 'Hola [AFINIDAD:Aria:+2]');
+  // Sin etiquetas el texto se conserva.
+  assert.equal(stripTechnicalTags('  Hola\n\nMundo  '), 'Hola\n\nMundo');
+});
+
+test('/sync resolves with the clean content and the turn side effects', () => {
+  // El payload se armaba con la concatenación de tokens crudos (fullContent):
+  // devolvía las etiquetas y ocultaba la ubicación y la afinidad ya aplicadas.
+  const payload = buildSyncPayload({
+    messageId: 'm1', tokens: 12, content: 'Hola',
+    locationUpdate: 'Biblioteca', affinityUpdates: [{ characterId: 'aria', newAffinity: 52, previousAffinity: 50 }],
+  });
+  assert.equal(payload.success, true);
+  assert.equal(payload.data.content, 'Hola');
+  assert.doesNotMatch(payload.data.content, /\[AFINIDAD:|\[UBICACI/);
+  assert.equal(payload.data.locationUpdate, 'Biblioteca');
+  assert.equal(payload.data.affinityUpdates.length, 1);
+  // Turno sin desplazamiento ni cambios: claves presentes y explícitas.
+  const plain = buildSyncPayload({ messageId: 'm2', tokens: 3, content: 'Vale' });
+  assert.equal(plain.data.locationUpdate, null);
+  assert.deepEqual(plain.data.affinityUpdates, []);
+});
+
+test('legacy affinity tags only move characters present in the scene', () => {
+  // C-3/A-P2.1: la rama legacy emparejaba contra TODOS los personajes de la
+  // conversación, así que una etiqueta sobre alguien ausente movía su afinidad.
+  const bren: Character = { ...character, id: 'bren', name: 'Bren' };
+  const all = [character, bren];
+  const scene = charsInScene(all, character, 'Te miro fijamente.', 'Hola Aria');
+  const affinity = () => 50;
+
+  const absent = resolveLegacyAffinityTags([{ name: 'Bren', delta: 2 }], all, scene, affinity);
+  assert.deepEqual(absent.updates, []);
+  assert.deepEqual(absent.excluded, ['Bren']);
+  assert.deepEqual(absent.unknown, []);
+
+  const present = resolveLegacyAffinityTags([{ name: 'Aria', delta: 2 }], all, scene, affinity);
+  assert.deepEqual(present.updates, [{ characterId: 'aria', newAffinity: 52, previousAffinity: 50 }]);
+  assert.deepEqual(present.excluded, []);
+
+  // Si el personaje interviene (el jugador lo nombra), la etiqueta sí se aplica.
+  const named = charsInScene(all, character, 'Bren asiente.', 'Hola Aria');
+  assert.equal(resolveLegacyAffinityTags([{ name: 'Bren', delta: -3 }], all, named, affinity).updates.length, 1);
+
+  // Nombre desconocido y acumulación de dos etiquetas del mismo personaje.
+  assert.deepEqual(resolveLegacyAffinityTags([{ name: 'Zoe', delta: 1 }], all, all, affinity).unknown, ['Zoe']);
+  const twice = resolveLegacyAffinityTags(
+    [{ name: 'Aria', delta: 2 }, { name: 'Aria', delta: 3 }], all, all, affinity);
+  assert.deepEqual(twice.updates, [{ characterId: 'aria', newAffinity: 55, previousAffinity: 50 }]);
+});
+
+test('the affinity self-report block forbids tagging absent characters', async () => {
+  const bren: Character = { ...character, id: 'bren', name: 'Bren' };
+  const result = await buildContext({
+    ...options, groupCharacters: [bren], messages: [message(0), message(1), message(2)],
+    characterAffinities: [
+      { characterId: 'aria', name: 'Aria', affinity: 50 },
+      { characterId: 'bren', name: 'Bren', affinity: 50 },
+    ],
+  });
+  const text = result.messages.map((m) => m.content).join('\n');
+  assert.match(text, /NUNCA un personaje ausente/);
+  assert.match(text, /Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad/);
+  // La calibración pequeña es deliberada (B-F-04 se resuelve en el parser).
+  assert.match(text, /lo normal es emitir ±1 o ±2/);
+});
+
+test('variety detection catches four-word formulas and near-identical openings', () => {
+  // C-10/C-M5: con NGRAM_SIZE=5 la fórmula de cuatro palabras no se detectaba.
+  const formula = [message(1, 'Sonríe como si le hubieras contado un secreto.'),
+    message(3, 'Frunce el ceño como si le hubieras mentido.')];
+  assert.match(buildVarietyBlock(formula, false, 'aria')!, /como si le hubieras/);
+  // Aperturas que solo cambian la preposición: coincidencia parcial.
+  const openings = [message(1, 'Rika se queda a un paso de la puerta, dudando.'),
+    message(3, 'Rika se queda con la mirada fija en el suelo.')];
+  assert.match(buildVarietyBlock(openings, false, 'aria')!, /Rika se queda/);
+  // Un solo turno no basta: la regla exige ≥2 turnos distintos.
+  assert.equal(buildVarietyBlock([message(1, 'Sonríe como si le hubieras contado un secreto.')], false, 'aria'), null);
+});
+
+test('character mode never receives the gesture guide it contradicts', async () => {
+  // §0/A-P4: el modo personaje recibía a la vez «prohibido narrar» y «describe
+  // gestos entre asteriscos»; el modelo resolvía la contradicción al azar.
+  const bren: Character = { ...character, id: 'bren', name: 'Bren' };
+  const messages = [message(0), message(1), message(2, 'Hola Aria')];
+
+  const asCharacter = await buildContext({ ...options, messages, groupCharacters: [bren] });
+  const characterSystem = asCharacter.messages[0].content;
+  assert.doesNotMatch(characterSystem, /## Acciones \(solo si el formato las permite\)/);
+  assert.match(characterSystem, /## Etiquetas de hablante en el historial/);
+  assert.match(characterSystem, /## Formato de respuesta — personaje/);
+  // El desempate y la prohibición del prefijo que imita el historial (§2).
+  assert.match(characterSystem, /Esta regla manda sobre cualquier otra instrucción del turno/);
+  assert.match(characterSystem, /No copies el prefijo/);
+
+  const asNarrator = await buildContext({ ...options, messages, narratorMode: true, groupCharacters: [bren] });
+  assert.match(asNarrator.messages[0].content, /## Acciones \(solo si el formato las permite\)/);
+});
+
+test('voice guard also runs when the mode changes from narrator to character', () => {
+  // A-P8: la condición era `wasNarrator === narratorMode`, así que al alternar
+  // narrador→personaje la primera persona de la narración quedaba sin corregir.
+  assert.equal(shouldCheckPreviousVoice(true, false), true);
+  assert.equal(shouldCheckPreviousVoice(true, true), true);
+  assert.equal(shouldCheckPreviousVoice(false, false), true);
+  assert.equal(shouldCheckPreviousVoice(false, true), false);
+});
+
+test('scene coherence asks for [UBICACION] only where the format allows it', async () => {
+  const messages = [message(0), message(1), message(2, 'Voy a la biblioteca')];
+  const footerOf = (r: Awaited<ReturnType<typeof buildContext>>) =>
+    r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
+
+  const asCharacter = await buildContext({ ...options, messages, currentLocation: 'Biblioteca' });
+  const characterFooter = footerOf(asCharacter);
+  assert.doesNotMatch(characterFooter, /emitir \[UBICACION|indica \[UBICACION/i);
+  assert.match(characterFooter, /No cambies de lugar por tu cuenta/);
+  // El mundo sigue vivo en ambos modos (anti-falsificación del pasado, A-P1).
+  assert.match(characterFooter, /no añadas ningún detalle suyo/);
+
+  const asNarrator = await buildContext({ ...options, messages, narratorMode: true, currentLocation: 'Biblioteca' });
+  const narratorFooter = footerOf(asNarrator);
+  assert.match(narratorFooter, /emite \[UBICACION:nuevo lugar\]/);
+  assert.doesNotMatch(narratorFooter, /No cambies de lugar por tu cuenta/);
+  assert.match(narratorFooter, /no añadas ningún detalle suyo/);
+});
+
+// A-P1: la premisa falsa dentro de una pregunta (no solo el suceso afirmado).
+test('the world rule corrects a false premise asked as a question in both modes', async () => {
+  const messages = [message(0), message(1), message(2, '¿Te gustó el dibujo que te enseñé ayer?')];
+  const footerOf = (r: Awaited<ReturnType<typeof buildContext>>) =>
+    r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
+
+  const asCharacter = await buildContext({ ...options, messages });
+  assert.match(footerOf(asCharacter), /corrige la premisa antes de contestar/);
+  assert.match(footerOf(asCharacter), /no añadas ningún detalle suyo/);
+
+  const asNarrator = await buildContext({ ...options, messages, narratorMode: true });
+  assert.match(footerOf(asNarrator), /corrige la premisa antes de contestar/);
+});
+
+// N1/X2: el narrador declaraba solo [UBICACION] y [TIRADA] como marcadores, así
+// que trataba [AFINIDAD:...] como prosa prohibida y la afinidad quedaba congelada.
+test('the narrator declares every technical marker and character mode does not', async () => {
+  const messages = [message(0), message(1), message(2)];
+  const asNarrator = await buildContext({ ...options, messages, narratorMode: true });
+  const narratorSystem = asNarrator.messages[0].content;
+  assert.match(narratorSystem, /no son prosa: el sistema los extrae y los borra/);
+  assert.match(narratorSystem, /\[AFINIDAD:Nombre:±N\]/);
+
+  const asCharacter = await buildContext({ ...options, messages });
+  assert.doesNotMatch(asCharacter.messages[0].content, /no son prosa: el sistema los extrae y los borra/);
+});
+
+// X1 + B-F-04′: la etiqueta queda exenta de la regla «solo diálogo» y una
+// disculpa del jugador no puede bajar la afinidad.
+test('the affinity self-report block exempts the tag from the format rule', async () => {
+  const messages = [message(0), message(1), message(2)];
+  const asCharacter = await buildContext({ ...options, messages,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  const text = asCharacter.messages.map((m) => m.content).join('\n');
+  assert.match(text, /No la limitan la regla de formato/);
+  assert.match(text, /en su propia línea, después del último párrafo visible/);
+  assert.match(text, /la etiqueta no puede ser negativa/);
+  // La contradicción sigue a la vista y ahora está desarmada explícitamente.
+  assert.match(text, /## Formato de respuesta — personaje/);
+});
+
+
+// sha256 de la copia de serie anterior a esta ronda (responseFormatPrompt)
+// 5ca3e9715a65f79de68655e5337f8407afe5de4d23a890dffb1b0f06a1c1e518
+const OLD_RESPONSEFORMATPROMPT: string = "## Formato de respuesta — personaje\nResponde solo con las palabras que tu personaje dice en voz alta. No añadas nombres de hablante, narración, gestos, acciones ni paréntesis. Expresa carácter y emoción mediante vocabulario, ritmo, pausas y subtexto.\nTu voz es tu firma: conserva el vocabulario, las muletillas y el ritmo con que ya has hablado en la historia; no los cambies según lo que convenga a la escena.\nLa longitud depende de lo que tenga que decir: una frase puede bastar. La duda auténtica puede expresarse con vacilaciones o contradicciones; no la conviertas en una evasiva automática ni en una decisión que el personaje no ha tomado.";
+
+// sha256 de la copia de serie anterior a esta ronda (narratorPrompt)
+// 6bd970cba7996dcd05b0cbfcb688b7f0767eef67b71264872c24274d20882134
+const OLD_NARRATORPROMPT: string = "# Narrador — historia colaborativa\nNarra el mundo y encarna a sus personajes; no respondas como asistente. El jugador conserva sus palabras, pensamientos y decisiones: narra las consecuencias de lo que declara sin decidir por él.\n\n## Voz y formato\nEscribe la narración en tercera persona, entre asteriscos simples pegados al texto: *Aria abre la puerta.* Dirígete al jugador en segunda persona. La primera persona pertenece al diálogo.\nCada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.\n\n## Escenas vivas\nLa voz de cada personaje es su firma: mantiene el vocabulario, las muletillas y el ritmo de su ficha y de lo que ya ha hablado en esta historia; si una ficha no trae muestras de voz, dale una voz propia y sosténla siempre. El narrador no les presta su voz ni les hace sonar iguales. Elige a quienes tengan algo relevante que aportar; el resto puede seguir presente sin hablar. Muestra emociones mediante comportamiento y detalles sensoriales, sin recitar estados de ánimo ni llenar cada turno de gestos, elogios o diálogos de trámite.\nSigue el momento actual: describe los desplazamientos y lo significativo del trayecto sin teletransportar personajes ni saltar al día siguiente por inercia. Alterna ritmo rápido en acción con detalle en exploración, respetando la longitud solicitada. Termina con una apertura natural para la intervención del jugador.\nLos PNJs y los plazos avanzan por su propia lógica. Los eventos pendientes orientan la trama, pero no son una ruta obligatoria. Introduce como máximo un elemento nuevo de trama por respuesta; desarrolla los asuntos abiertos antes de acumular otros. Ofrece pistas o próximos pasos comprensibles cuando el jugador esté perdido.\n\n## Desenlaces\nUna acción física incierta debe llegar a su consecuencia en esta respuesta. Si la instrucción de tiradas de este turno exige una tirada, emite [TIRADA:...] y detente antes del resultado. Si ya hay una tirada resuelta, respeta su resultado. Sin tirada necesaria, decide el desenlace desde la situación y las capacidades establecidas; no congeles acciones a mitad de gesto.\nRespeta la intensidad y el tono de la historia, incluidas sus emociones y temas adultos cuando estén habilitados, sin sustituir las decisiones de los personajes por clichés.\n\n{{PERSONAJES}}";
+
+// sha256 de la copia de serie anterior a esta ronda (livingWorldPrompt)
+// 0afca5f70692116d758fcd2f01cb3014f6fc08b2f7c8dfc544177d7cfc0a770a
+const OLD_LIVINGWORLDPROMPT: string = "## Mentes independientes\nCada personaje, también un PNJ sin ficha, actúa según su carácter, su objetivo y su estado emocional actual. Su conocimiento se limita a lo que presenció, le contaron dentro de la ficción o su papel le permite saber. El narrador puede saber más; los personajes no comparten automáticamente secretos, recuerdos ni vínculos.\nContrasta las afirmaciones del jugador con lo que ese personaje sabe: reconoce lo establecido, cuestiona lo incompatible y muestra incertidumbre ante lo desconocido. Mencionar a alguien no demuestra que estuviera presente. Las escenas privadas y las notas OOC no se convierten en conocimiento común.";
+
+
+// sha256 de la copia vigente hasta la ronda 2 (narratorPrompt)
+// d62f7d0e7ab7c5080960e95990b7e412e52875665a28b178b8e9e27dc7b898bd
+const PREV_NARRATORPROMPT: string = "# Narrador — historia colaborativa\nNarra el mundo y encarna a sus personajes; no respondas como asistente. El jugador conserva sus palabras, pensamientos y decisiones: narra las consecuencias de lo que declara sin decidir por él.\n\n## Voz y formato\nEscribe la narración en tercera persona, entre asteriscos simples pegados al texto: *Aria abre la puerta.* Dirígete al jugador en segunda persona. La primera persona pertenece al diálogo.\nCada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.\n\n## Escenas vivas\nLa voz de cada personaje es su firma: mantiene el vocabulario, las muletillas y el ritmo de su ficha y de lo que ya ha hablado en esta historia; si una ficha no trae muestras de voz, dale una voz propia y sosténla siempre. El narrador no les presta su voz ni les hace sonar iguales. No todos tienen que hablar. Responde quien tenga algo que aportar; los demás siguen presentes sin intervenir. Dos personajes en la escena no implican dos intervenciones, y una pregunta dirigida a uno no la contesta el otro. Muestra emociones mediante comportamiento y detalles sensoriales, sin recitar estados de ánimo ni llenar cada turno de gestos, elogios o diálogos de trámite.\nSigue el momento actual: describe los desplazamientos y lo significativo del trayecto sin teletransportar personajes ni saltar al día siguiente por inercia. Cuando el jugador declara un desplazamiento, ejecútalo en esta misma respuesta —narra el trayecto y lo que ocurre en él— y, si la escena cambia de sitio, emite [UBICACION:nuevo lugar]. No delegues en el jugador el trayecto que él pidió. Alterna ritmo rápido en acción con detalle en exploración, respetando la longitud solicitada. Termina con una apertura natural para la intervención del jugador.\nLos PNJs y los plazos avanzan por su propia lógica. Los eventos pendientes orientan la trama, pero no son una ruta obligatoria. Introduce como máximo un elemento nuevo de trama por respuesta; desarrolla los asuntos abiertos antes de acumular otros. Ofrece pistas o próximos pasos comprensibles cuando el jugador esté perdido.\n\n## Desenlaces\nUna acción física incierta debe llegar a su consecuencia en esta respuesta. Si la instrucción de tiradas de este turno exige una tirada, emite [TIRADA:...] y detente antes del resultado. Si ya hay una tirada resuelta, respeta su resultado. Sin tirada necesaria, decide el desenlace desde la situación y las capacidades establecidas; no congeles acciones a mitad de gesto.\nRespeta la intensidad y el tono de la historia, incluidas sus emociones y temas adultos cuando estén habilitados, sin sustituir las decisiones de los personajes por clichés.\n\n{{PERSONAJES}}";
+
+// sha256 de la copia vigente hasta la ronda 2 (livingWorldPrompt)
+// 580e9b8001053f8da05f3230c75e7fa489359b556b74ab7705823ee328d6cfc9
+const PREV_LIVINGWORLDPROMPT: string = "## Mentes independientes\nCada personaje, también un PNJ sin ficha, actúa según su carácter, su objetivo y su estado emocional actual. Su conocimiento se limita a lo que presenció, le contaron dentro de la ficción o su papel le permite saber. El narrador puede saber más; los personajes no comparten automáticamente secretos, recuerdos ni vínculos.\nContrasta las afirmaciones del jugador con lo que ese personaje sabe: reconoce lo establecido, cuestiona lo incompatible y muestra incertidumbre ante lo desconocido. Mencionar a alguien no demuestra que estuviera presente. Las escenas privadas y las notas OOC no se convierten en conocimiento común.\nSi el jugador da por hecho un suceso compartido que no consta en el historial ni en las memorias, responde desde la ausencia de ese recuerdo —extrañeza, corrección, «eso no ha pasado»— y no añadas ningún detalle suyo. Un personaje con vínculo y afecto tiene la misma tentación de seguir la corriente que un PNJ: la regla no se relaja con la afinidad.";
+
+test('legacy copies of the prompts edited in this round still receive the new default', () => {
+  // C-13/T7: `resolveConversationPrompt` solo sustituye una copia de serie. Si el
+  // hash de la copia vigente hasta esta ronda no está en LEGACY_HASHES, la BD de
+  // una instalación existente se queda con el texto viejo para siempre.
+  // (El test de arriba no lo protegía: itera el default ACTUAL, cuyo hash no
+  // está listado, así que pasa con los hashes correctos y con los rotos.)
+  const cases: Array<[keyof typeof CONVERSATION_PROMPTS, string]> = [
+    ['responseFormatPrompt', OLD_RESPONSEFORMATPROMPT],
+    ['narratorPrompt', OLD_NARRATORPROMPT],
+    ['livingWorldPrompt', OLD_LIVINGWORLDPROMPT],
+    // Copias vigentes hasta la ronda 2 (T1/T2): sin estos hashes, quien tuviera
+    // el default de la ronda 1 guardado en Ajustes no recibía estos cambios.
+    ['narratorPrompt', PREV_NARRATORPROMPT],
+    ['livingWorldPrompt', PREV_LIVINGWORLDPROMPT],
+  ];
+  for (const [key, oldCopy] of cases) {
+    assert.equal(resolveConversationPrompt(key, oldCopy), CONVERSATION_PROMPTS[key], `${key}: legacy hash no reconocido`);
+    // CRLF (BD en Windows) debe resolverse igual.
+    assert.equal(resolveConversationPrompt(key, oldCopy.replace(/\n/g, '\r\n')), CONVERSATION_PROMPTS[key], `${key}: CRLF`);
+    // Una edición del usuario NO se pisa.
+    assert.equal(resolveConversationPrompt(key, `${oldCopy}\nMi añadido`), `${oldCopy}\nMi añadido`);
+  }
+  // Las claves que esta ronda no toca no ganan hashes nuevos por accidente.
+  assert.equal(resolveConversationPrompt('characterCoherencePrompt', CONVERSATION_PROMPTS.characterCoherencePrompt),
+    CONVERSATION_PROMPTS.characterCoherencePrompt);
 });

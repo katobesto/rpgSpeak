@@ -615,6 +615,15 @@ export function runMigrations(db: Db): void {
         '{{MEMORIAS}}\n\nCada bloque va encabezado por el nombre del personaje al que pertenece: son SUS recuerdos. No atribuyas a un personaje un hecho que no aparece en su bloque, ni des por sabido por él algo que solo consta en el bloque de otro — un secreto revelado a solas con el jugador no lo conoce el resto del reparto. El "tú" de las reglas de abajo es el personaje de cada bloque.\n\nReglas de coherencia:',
         'Cada bloque va encabezado por el nombre del personaje',
       ],
+      // A-P6/A-P1: el bloque ordenaba actuar según lo registrado, pero no cerraba
+      // el reverso — dar por cumplida una promesa que la historia aún no ha
+      // narrado. El default nuevo de settings.service.ts no llega a quien ya
+      // tiene el prompt guardado en Ajustes: este par es la única vía.
+      [
+        '— Si hiciste una promesa o juraste algo, lo recuerdas y actúas en consecuencia.',
+        '— Si hiciste una promesa o juraste algo, lo recuerdas y actúas en consecuencia.\n— Una promesa pendiente sigue pendiente: no des por cumplido, visto o entregado lo que aún no se ha narrado en la historia.',
+        'Una promesa pendiente sigue pendiente',
+      ],
     ],
     // Índice de contexto: son datos del mundo extraídos de TODA la conversación,
     // sin atribuir a quién los presenció. Presentarlos como "referencia de fondo"

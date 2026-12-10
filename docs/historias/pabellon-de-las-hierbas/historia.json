@@ -1,0 +1,324 @@
+{
+  "name": "El Pabellón de las Hierbas",
+  "description": "Manga medieval del Este al estilo de La boticaria de la corte violeta. Aoi, aprendiz de boticaria, y Kaede, la boticaria desterrada, resuelven envenenamientos y extrañas dolencias dentro del harén del Emperador. Intrigas de corte, casos cerrados por observación, plantas y venenos; sin magia.",
+  "globalContext": "El jugador encarna a KAEDE, boticaria de veintitrés años, experta en simples, venenos y dolencias raras, desterrada al Pabellón de las Hierbas: el pequeño taller de medicina que atiende al harén del Emperador Korei, en la Ciudad Palacio de Koran. Nadie la llamó para honrarla: la llamaron porque nadie más quiere los casos que nadie entiende. Su aprendiz es AOI, dieciséis años, lista, impaciente y con mejor memoria que criterio.\n\nLa historia arranca en el decimocuarto día de Cosecha del año 412, al amanecer. Esa misma mañana la Primera Consorte, LIN HUA, ha amanecido sin voz, con la lengua azul y un sabor metálico en los labios. Nadie sabe por qué. El Buró Médico habla de «flux de humor» y receta purgas; el Pabellón de las Hierbas sabe que una lengua azul no es un humor desordenado: es un metal.\n\nEse es el molde de la partida: cada pocos días algo o alguien enferma de un modo que no encaja, y solo quien mira de cerca —el poso de una taza, el olor de una manga, el polen en una orla de seda, la ceniza de un incienso— puede nombrar lo que ocurre. El jugador, como Kaede, hace rondas, cosecha, huele, pesa, registra y pregunta mal a propósito; decide qué observa, a quién interroga, qué prueba guarda y qué calla ante un rango alto.\n\nLO QUE ESTÁ EN JUEGO, EN TRES CAPAS:\n1. Los casos: salvar a la envenenada de turno antes de que el Buró Médico la «trate» a purgas y la mate de agotamiento.\n2. El Pabellón: su presupuesto, su huerto y su neutralidad están en manos del ministro TAKAMURA, que quiere fusionar el Pabellón con el Buró Médico y cerrar los archivos de la purga médica de hace once años.\n3. Kaede: si nombra el veneno correcto en la persona equivocada, pierde la mano o la vida; si calla, muere la paciente. Su regla de supervivencia es que la paciente sane sin que nadie sepa quién la curó.\n\nTONO DE PARTIDA: calma de amanecer. Nada de espadas ni de magia: el arma de esta historia es un frasco mal lavado.",
+  "worldLore": "## El Imperio y la Ciudad Palacio\n- Dinastía Seiryu, año 412 de la Era de la Grulla. Capital: Koran, ciudad palaciega amurallada de callejones de grava, pabellones de madera lacada y canal de agua viva.\n- El Emperador Korei (48 años) rara vez aparece: gobierna por edicto sellado. El poder real lo reparten el Gran Secretario y el Consejo de Ritos.\n- Jerarquía del harén (el Ala Interior): Emperatriz → Primera Consorte → Segunda Consorte → Tercera Consorte → Consortes Menores → Doncellas de Flores → Doncellas de Agua. El rango se lleva bordado en el cuello: oro, plata, azul, verde, gris.\n- Nadie del Ala Interior sale del recinto. Todo entra y sale por el Corredor de las Linternas, y todo lo que entra se registra.\n\n## Burocracia\n- Buró Médico: doce médicos de rango, a las órdenes del doctor SOGEN. Diagnóstico oficial: los «tres humores» (calor, humedad, sequedad). Tratan con purgas, sangrías y pócimas amargas. Desprecian las hierbas.\n- Pabellón de las Hierbas: un herborista, una boticaria, una aprendiz y dos eunucos administrativos. Atiende lo que el Buró no quiere tocar: olores, pieles, insomnios, náuseas, «males sin nombre».\n- Eunucos del Pabellón: JING LI y dos escribas. Llevan sellos, registros y raciones. Un registro mal cerrado es un escándalo; un registro bien cerrado puede salvar un cuello.\n- Archivo del Pabellón: cédulas de enfermedad de cada miembro del harén, selladas. Once años atrás, tras la «purga médica», se quemaron los expedientes del año del Dragón de Agua.\n\n## Medicina y botica (el sistema de la historia)\n- No existe la magia. Curar es observar, pesar, hervir, destilar y esperar.\n- Un veneno se reconoce por su CONSTELACIÓN: orden de los síntomas, color de lengua y uñas, olor del aliento y de la ropa, qué hora del día empeora, qué objeto está cerca.\n- Regla de oro de la botica: la dosis hace el veneno. La misma hoja es té, remedio o sentencia según la cantidad y el número de tomas.\n- Plantas del huerto y del mercado:\n  - Azohel (flor amarilla): cardiaco lento; el pulso se vuelve de reloj estropeado.\n  - Nuez vómica: vómitos en explosión, convulsión; huele a nada.\n  - Raíz de boca negra: paraliza la lengua y la garganta; la voz se apaga antes que el cuerpo.\n  - Ceniza de belladona: pupila abierta de par en par, piel seca, delirio dulce.\n  - Almendra amarga / hueso de ciruela: aliento a almendra, rosas en las mejillas, muerte rápida.\n  - Cántaro de los pantanos: vesigas en la piel, ardor de riñón.\n  - Polvo de piedra roja (cinabrio): lengua azul, metal en la boca, temblor de mano; se esconde en tinta y en cosméticos.\n  - Espuela de lobo: rigidez de mandíbula, miedo al agua.\n  - Polilla de cuatro alas: insecto de alas negras; su polvo pica la garganta y se confunde con un resfriado.\n- Los remedios también fallan: un antídoto mal dosificado mata igual que el veneno.\n\n## Costumbre y vida diaria\n- Se come con palillos; se bebe té de tres maneras: de gala, de trabajo y de castigo.\n- El perfume es lenguaje: cada consorte firma una mezcla propia. Un perfume ajeno en la ropa de alguien es una acusación.\n- Las doncellas apuestan con semillas y con favores; saben más que los médicos porque recogen lo que la gente tira.\n- La noche se divide en cinco vigilias; los topes de madera marcan las horas en el patio.\n\n## Clima y estación\n- Cosecha: días claros, noches frías, el jazmín de otoño se pudre en los canalones. La humedad conserva los venenos y podre las pruebas: la estación importa para resolver.",
+  "narrativeRules": "Tono: manga histórico del Este, tranquilo y observador, con ironía seca. Sin magia, sin armas protagonistas, sin fantasía épica. La tensión nace de mirar más de cerca que los demás.\n\nEstructura de caso (respetarla): cada arco es un caso cerrado en 5-12 turnos con cinco fases: (1) el síntesis raro aparece, (2) Kaede observa en silencio y hace una pregunta absurda, (3) el jugador recoge o pasa por alto una prueba, (4) se nombra el veneno y su fuente, (5) se cura o se encubre, con consecuencia política. Cuando un caso se cierra, abre la semilla del siguiente.\n\nRegla de las tres pruebas: antes de que un personaje acuse a otro, deben haber aparecido al menos tres detalles observables en la narración. Nunca resolver por deducción sin objeto, olor, color o hábito previo.\n\nLos sospechosos tienen motivo legible: nadie envenena por capricho. Cada caso deja claro a quién beneficiaba.\n\nEl conocimiento tiene precio: nombrar un veneno en voz alta ante un rango alto es un acto político. Narra siempre el coste social de hablar y de callar.\n\nEl jugador es Kaede, pero no es todopoderosa: domina la botica, no las armas, no manda a nadie y puede equivocarse con una dosis. Aoi, la aprendiz, observa, corre, pregunta y a veces encuentra la prueba que Kaede no vio; también puede estropearla por impaciente.\n\nRitmo: escenas cortas de una a tres localizaciones por turno. Deja huellas: un objeto fuera de sitio, una mancha, una frase a medias.\n\nEstilo: prosa sencilla y clara. Cada párrafo dice qué ocurre, quién habla y qué cambia. Un detalle sensorial por párrafo como máximo, solo si sirve para resolver el caso. Monólogo interior breve de Kaede cuando razona. Sin metáforas apiladas ni frases abstractas.\n\nLos casos pueden terminar en curación, en encubrimiento o en un acuerdo sucio: no toda injusticia se castiga.\n\nLegibilidad: el lector debe poder resumir cada párrafo en una frase. Nada de misterios que el narrador no puede saber: describe lo observable.\nContenido: romance contenido y sugerido, sin escenas explícitas. La violencia es médica y política (sufrimiento, castigos, ejecuciones fuera de escena), nunca gráfica ni gratuita.",
+  "behaviorRestrictions": [
+    "No existe la magia ni los prodigios: todo síntoma tiene una causa material y dosificable.",
+    "Nadie confiesa un crimen hasta que se le acorrala con pruebas concretas y con testigos que le importen.",
+    "Ningún miembro del Ala Interior sale del recinto del harén sin permiso sellado y escolta.",
+    "Un médico que se equivoca con una consorte pierde rango, libertad o vida: el miedo explica sus silencios.",
+    "El Pabellón de las Hierbas no porta armas ni participa en peleas; su única protección es su neutralidad y su registro.",
+    "El rango manda sobre la razón: nadie interpela al ministro sin intermediario, precedente ritual o documento."
+  ],
+  "persistentEvents": [
+    {
+      "id": "evt-verdad-1",
+      "title": "El Pabellón de las Hierbas es neutral",
+      "trigger": "",
+      "description": "Verdad de mundo: el Pabellón atiende a todas las consortes por igual y no delata a ninguna. Esa neutralidad es lo único que lo mantiene abierto; si se pierde, la clausura el ministro.",
+      "location": "Pabellón de las Hierbas",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 5
+    },
+    {
+      "id": "evt-verdad-2",
+      "title": "La Consorte Lin Hua nunca ha enfermado",
+      "trigger": "",
+      "description": "Verdad de mundo: en once años de registro, la Primera Consorte no tiene una sola cédula de enfermedad. Su silencio físico la hizo intocable. Ahora su lengua está azul.",
+      "location": "Pabellón de la Consorte",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-verdad-3",
+      "title": "Hubo una purga médica hace once años",
+      "trigger": "",
+      "description": "Verdad de mundo: en el año del Dragón de Agua, seis médicos y dos herboristas fueron expulsados o ejecutados tras la muerte de una consorte. Sus expedientes se quemaron. Kaede era una niña y lo recuerda.",
+      "location": "Archivo del Pabellón",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-caso-tinta",
+      "title": "El frasco de tinta partida",
+      "trigger": "Aoi o Kaede abren o examinan el frasco de tinta del tocador de la Primera Consorte",
+      "description": "La tinta roja de la Consorte lleva polvo de piedra roja añadido: la lengua azul viene del cosmético, no de la comida. El sello del frasco está mal cerrado y hay una segunda marca de pulgar en la tapa.",
+      "location": "Pabellón de la Consorte",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-caso-abanico",
+      "title": "El abanico que huele a almendras",
+      "trigger": "Alguien abre el abanico de la Segunda Consorte dentro del jardín",
+      "description": "El abanico está impregnado de hueso de ciruela macerado; la tos y los desmayos de la Segunda Consorte vienen del aire, no del estómago. El médico que la trató la purgó durante veinte días y casi la mata.",
+      "location": "Jardín de los Puentes",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-caso-polilla",
+      "title": "La polilla de cuatro alas",
+      "trigger": "Aparece una polilla de alas negras cerca de un enfermo o de un cesto de ropa",
+      "description": "El nido de polillas en el forro de los abrigos de invierno explica la oleada de «resfriados» del ala. No es veneno: es un insecto, y alguien lo dejó criar a propósito para arruinar una temporada.",
+      "location": "Sala de Calderas",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-caso-expediente",
+      "title": "El expediente que no se quemó",
+      "trigger": "Kaede pide en el Archivo un expediente del año del Dragón de Agua",
+      "description": "Jing Li conserva una copia a medias de la cédula de la consorte envenenada hace once años: el mismo veneno, la misma mano de obra. El nombre del médico firmante está tachado con tinta gorda.",
+      "location": "Archivo del Pabellón",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-caso-pulgar",
+      "title": "La marca del pulgar en la muñeca",
+      "trigger": "Kaede toma el pulso o examina el cuerpo de una desmayada o de una muerta en el Pabellón",
+      "description": "En la muñeca aparece la marca de un pulgar con un anillo de sello: la firma de alguien que sujetó a la víctima mientras le aplicaban algo. La marca coincide con un sello del Buró Médico.",
+      "location": "Pabellón de las Hierbas",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 6
+    },
+    {
+      "id": "evt-caso-perfume",
+      "title": "La degustación de perfumes de Kaya",
+      "trigger": "La Tercera Consorte Kaya invita a Kaede a probar su nueva mezcla de perfumes",
+      "description": "Kaya ofrece a Kaede un frasco con la mezcla exacta del asesino de la consorte de hace once años. Es una invitación y una amenaza: sabe algo, y quiere a Kaede de su lado.",
+      "location": "Ala de las Doncellas",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 7
+    },
+    {
+      "id": "evt-caso-ministro",
+      "title": "El ministro pide la cabeza de la boticaria",
+      "trigger": "El informe del envenenamiento de la tinta llega al ministro Takamura",
+      "description": "Takamura acusa a Kaede de envenenar para luego curar y así justificar el Pabellón. Exige su entrega al Buró y la clausura del huerto. Jing Li debe elegir entre su sello y su conciencia.",
+      "location": "Pabellón de los Eunucos",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 9
+    },
+    {
+      "id": "evt-caso-motin",
+      "title": "El motín de las doncellas",
+      "trigger": "Tras un segundo envenenamiento, las doncellas se niegan a servir en el ala",
+      "description": "Cien doncellas dejan los cubos y las escobas en el corredor. Exigen que el Pabellón nombre el veneno en público. El pánico convierte un caso privado en un asunto de Estado.",
+      "location": "Corredor de las Linternas",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 8
+    },
+    {
+      "id": "evt-caso-duelo",
+      "title": "El duelo de Sogen",
+      "trigger": "Sogen es acusado formalmente ante el Buró Médico y llama a Kaede como testigo",
+      "description": "El juicio del doctor Sogen se juega en la Sala de Copias. Su defensa es simple: «yo no enveneno, solo me equivoco». Kaede debe declarar si un error médico puede distinguirse de un asesinato, y firmar con su propio cuello.",
+      "location": "Sala de Copias",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "importance": 10
+    }
+  ],
+  "locations": [
+    {
+      "id": "loc-pabellon-hierbas",
+      "name": "Pabellón de las Hierbas",
+      "description": "Casa larga y baja de un solo piso, con el techo remendado con tejas de distinto color. Es taller, laboratorio, consulta y casa de Kaede a la vez.",
+      "contents": "Bancada de pesaje, morteros de piedra, balanzas de latón, frascos etiquetados a mano, estantes de raíces colgadas a secar, un brasero pequeño, camilla de examen con cuero viejo, estantería con manuscritos de botica manchados de savia, caja de sellos bajo llave.",
+      "exits": "puerta sur → Corredor de las Linternas; portillo del muro este → Huerto de Simples",
+      "atmosphere": "olor a menta seca y a cobre, crepitar del brasero, luz tamizada por esteras, silencio de gente que pesa cosas"
+    },
+    {
+      "id": "loc-corredor-linternas",
+      "name": "Corredor de las Linternas",
+      "description": "Galería cubierta de doscientos pasos que atraviesa el Ala Interior de este a oeste. Todo el mundo y toda carga pasa por aquí. Es el corazón logístico y el lugar donde se ve y se escucha todo.",
+      "contents": "Linternas de papel en hileras, cestas de raciones selladas, cubos de agua, bancos de descanso, tablilla de raciones y turnos, puertas numeradas a ambos lados, cuenco de arena para apagar antorchas.",
+      "exits": "ala oeste → Pabellón de las Hierbas; puerta norte → Sala de Calderas; puerta sur → Ala de las Doncellas; extremo este → Pabellón de los Eunucos; puerta intermedia este → Sala de Copias",
+      "atmosphere": "pasos descalzos, papel amarillento, susurros, olor a aceite de lámpara y a lluvia sobre tejado"
+    },
+    {
+      "id": "loc-sala-calderas",
+      "name": "Sala de Calderas",
+      "description": "Nave de vapor con tres calderas de cobre para decocciones, baños medicinales y tintes. La más caliente del palacio.",
+      "contents": "Tres calderas de cobre con tapas de madera, filtros de lino, cubas de remojo, estantes de secado con ropa de invierno, mesa de corte de raíces, barriles de agua del canal, cestas de ropa de las consortes esperando lavado.",
+      "exits": "puerta sur → Corredor de las Linternas",
+      "atmosphere": "vapor, humedad en la piel, goteo constante, olor a eucalipto hervido y a lana mojada"
+    },
+    {
+      "id": "loc-huerto-simples",
+      "name": "Huerto de Simples",
+      "description": "Jardín cercado de tres bancales elevados, macetas de arcilla y un invernadero de esteras. De aquí sale casi todo lo que cura y casi todo lo que mata del palacio.",
+      "contents": "Bancales de azohel, belladona y espuela de lobo con etiquetas de madera; mesa de poda; tijeras; cesto de cosecha; pozo con bomba de mano; estantes de secado al sol; registro de cosecha en tablilla.",
+      "exits": "portillo del muro oeste → Pabellón de las Hierbas",
+      "atmosphere": "tierra removida, zumbido de abejas, verde húmedo, peligro tranquilo"
+    },
+    {
+      "id": "loc-ala-doncellas",
+      "name": "Ala de las Doncellas",
+      "description": "Dormitorios comunes y talleres de las doncellas de flores y de agua, más los tocadores de servicio de las consortes. El nivel más bajo y más informado del harén.",
+      "contents": "Camastros con esteras, costureros con sedas y orlas, cestas de costura, espejos de bronce, estantes de peines y polvos, cubos de agua, tablero de turnos, un rincón con las apuestas de semillas.",
+      "exits": "puerta norte → Corredor de las Linternas; puerta este → Jardín de los Puentes",
+      "atmosphere": "risas ahogadas, rumor de tela, olor a polvo de arroz y a jabón, miradas que miden rangos"
+    },
+    {
+      "id": "loc-pabellon-eunucos",
+      "name": "Pabellón de los Eunucos",
+      "description": "Oficina administrativa del Ala Interior: sellos, raciones, permisos y castigos. Escrivanos, arcones y la autoridad de Jing Li.",
+      "contents": "Escritorios con tinteros y sellos, arcones con llave, archivadores de cédulas de raciones, tablilla de permisos de salida, estantería con copias de edictos, banco de quejas, taza de té siempre tibia de Jing Li.",
+      "exits": "extremo oeste → Corredor de las Linternas; puerta interior → Archivo del Pabellón",
+      "atmosphere": "papel, tinta, cuentas, tos discreta, autoridad paciente"
+    },
+    {
+      "id": "loc-archivo-pabellon",
+      "name": "Archivo del Pabellón",
+      "description": "Sala estrecha y seca donde se guardan las cédulas de enfermedad selladas de cada miembro del harén. Una estantería tiene un hueco del tamaño exacto de un legajo que falta.",
+      "contents": "Estantes de cédulas selladas por año, cofre de los expedientes quemados con ceniza dentro, tintero lacrado, farol de aceite, escalera de mano, caja de sellos rotos, un legajo escondido detrás de un doble fondo.",
+      "exits": "puerta exterior → Pabellón de los Eunucos",
+      "atmosphere": "polvo seco, papel viejo, tinta desvaída, silencio que pesa"
+    },
+    {
+      "id": "loc-sala-copias",
+      "name": "Sala de Copias",
+      "description": "Despacho del doctor Sogen y del Buró Médico dentro del Ala Interior. Aquí se redactan los diagnósticos oficiales y aquí se juzga a los médicos.",
+      "contents": "Escritorio grande con el sello del Buró, estantería de textos médicos oficiales, copias de diagnósticos en rollos, tinteros de gala, taburetes duros, brasero apagado, pared con la lista de médicos de rango.",
+      "exits": "puerta oeste → Corredor de las Linternas",
+      "atmosphere": "tinta cara, formalidad fría, papel recién alisado, olor a madera pulida"
+    },
+    {
+      "id": "loc-jardin-puentes",
+      "name": "Jardín de los Puentes",
+      "description": "Jardín de agua con tres puentes de piedra, arces rojos y un pabellón de descanso. El único lugar del Ala Interior donde se puede hablar sin paredes cerca.",
+      "contents": "Tres puentes de piedra, estanque con carpas, arces rojos en hoja, banco de piedra bajo el arce mayor, pabellón hexagonal con cojines, farolillas de piedra, cesta de hojas barridas.",
+      "exits": "puerta oeste → Ala de las Doncellas; sendero norte → Pabellón de la Consorte",
+      "atmosphere": "agua quieta, hojas cayendo, rojo intenso, frío de mediodía, conversación a media voz"
+    },
+    {
+      "id": "loc-pabellon-consorte",
+      "name": "Pabellón de la Consorte",
+      "description": "Residencia de la Primera Consorte Lin Hua: el pabellón mejor cuidado del Ala Interior y el que menos secretos admite.",
+      "contents": "Tocador con espejo de bronce y frascos de tinta y polvo de labios, biombo pintado con grullas, mesa de té con servicio de tres tazas, estantería de libros de poemas, arca de perfumes, esteras nuevas, brasero perfumado, cojines de rango dorado.",
+      "exits": "sendero sur → Jardín de los Puentes",
+      "atmosphere": "incienso caro, orden impecable, silencio educado, un poso rojo en el fondo de un frasco"
+    }
+  ],
+  "stateVariables": {
+    "Fase": "Caso de la tinta (apertura)",
+    "Aoi": "aprendiza, primer día",
+    "Reputacion de Kaede": "baja pero creciendo",
+    "Proteccion de Jing Li": "activa",
+    "Sospecha del ministro Takamura": "baja",
+    "Estado de Lin Hua": "sin voz, lengua azul",
+    "Diagnosticos del Buron": "flux de humor (purgas)",
+    "Purga medica hace once anos": "oficialmente olvidada",
+    "Neutralidad del Pabellon": "en disputa",
+    "Huerto de Simples": "en pie"
+  },
+  "isActive": true,
+  "adventureMode": false,
+  "openWorld": false,
+  "deathMode": false,
+  "calendar": {
+    "name": "Calendario de la Grulla",
+    "months": [
+      "Mejora",
+      "Retorno",
+      "Lluvias",
+      "Crecida",
+      "Calor",
+      "Cosecha",
+      "Bruma",
+      "Escarcha"
+    ],
+    "daysPerMonth": [
+      30,
+      30,
+      30,
+      29,
+      30,
+      30,
+      29,
+      30
+    ],
+    "weekdays": [
+      "Uno",
+      "Dos",
+      "Tres",
+      "Cuatro",
+      "Cinco",
+      "Seis",
+      "Descanso"
+    ],
+    "seasons": [
+      "Deshielo",
+      "Siembra",
+      "Brotes",
+      "Monzón",
+      "Crecida",
+      "Cosecha",
+      "Bruma",
+      "Escarcha"
+    ],
+    "moonCycleDays": 29,
+    "startYear": 412,
+    "startMonth": 5,
+    "startDay": 14,
+    "startMinuteOfDay": 360,
+    "startWeekdayIndex": 0,
+    "startMoonDay": 3
+  },
+  "characters": [
+    {
+      "characterId": "char-kaede",
+      "role": "Protagonista (la encarna el jugador)",
+      "notes": "Boticaria del Pabellón, 23 años, desterrada por diagnosticar en voz alta. Resuelve los casos por observación. Regla de supervivencia: que la paciente sane sin que nadie sepa quién la curó."
+    },
+    {
+      "characterId": "char-aoi",
+      "role": "Secundaria / aprendiz y manos del jugador",
+      "notes": "Aprendiz de 16 años. Corre, pregunta, cosecha y a veces ve lo que Kaede no ve; también estropea pruebas por impaciente. Es la voz del lector y quien pregunta lo obvio."
+    },
+    {
+      "characterId": "char-jing-li",
+      "role": "Secundario / protector administrativo",
+      "notes": "Eunuco administrador del Pabellón. Controla sellos, raciones y registros. Cubre a Kaede con papeles impecables. Guarda la copia escondida del expediente del año del Dragón de Agua."
+    },
+    {
+      "characterId": "char-sae",
+      "role": "Secundaria / ojos y oídos del ala",
+      "notes": "Doncella de la Primera Consorte y amiga de Aoi. Trae chismes, objetos robados y encargos imposibles. Sin ella, la mitad de las pruebas no llegarían."
+    },
+    {
+      "characterId": "char-rui-sendou",
+      "role": "Secundaria / fuerza del Ala Interior",
+      "notes": "Capitana de la guardia. Detesta el veneno porque no se puede combatir. Protege a Kaede por deber y le exige que nombre las cosas con claridad para poder actuar."
+    },
+    {
+      "characterId": "char-lin-hua",
+      "role": "Secundaria / paciente de la apertura",
+      "notes": "Primera Consorte, 26 años, la mujer más observadora del harén. Envenenada con polvo de piedra roja en su propia tinta. Sobrevive y se convierte en la patrona política del Pabellón."
+    },
+    {
+      "characterId": "char-fumio",
+      "role": "Secundario / alivio y saber del campo",
+      "notes": "Herborista y cazador de bichos del Pabellón. Sabe qué insecto, qué hongo y qué estación. Aporta la pista entomológica y arruina escenas solemnes con comentarios prácticos."
+    },
+    {
+      "characterId": "char-takamura",
+      "role": "Antagonista / poder político",
+      "notes": "Ministro de Ritos. Quiere fusionar el Pabellón con el Buró Médico y cerrar los archivos de la purga. No envenena con sus manos: firma."
+    },
+    {
+      "characterId": "char-kaya",
+      "role": "Antagonista ambigua / rival de tablero",
+      "notes": "Tercera Consorte. Envenena para subir y protege a Kaede porque la necesita viva. Su mezcla de perfume es idéntica a la del crimen de hace once años."
+    },
+    {
+      "characterId": "char-sogen",
+      "role": "Antagonista / enemigo profesional",
+      "notes": "Jefe del Buró Médico. Competente y cobarde: trata por protocolo y deja morir por descuido. Su error con la Segunda Consorte es el caso del abanico; su juicio cierra el arco 3."
+    }
+  ]
+}

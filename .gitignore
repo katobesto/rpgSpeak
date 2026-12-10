@@ -44,3 +44,4 @@ data/*.db.bak-*
 # proyecto, sin afectar a server/src/core/memory/ ni a ningún subdirectorio.
 .claude/settings.local.json
 /memory/
+qa-tmp/

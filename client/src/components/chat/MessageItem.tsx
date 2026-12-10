@@ -17,6 +17,7 @@ import { SceneDebugModal } from './SceneDebugModal.tsx';
 import { useTtsStore } from '../../stores/tts.store.ts';
 import { useLightboxStore } from '../../stores/lightbox.store.ts';
 import { BG_LABEL_NAMES } from '../../lib/bg-labels.ts';
+import { stripTechnicalTagsForDisplay } from '../../utils/technicalTags.ts';
 
 // Configure marked for safe rendering (marked v12 requires .use() — setOptions is a no-op)
 marked.use({ breaks: true, gfm: true });
@@ -148,7 +149,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
   const html = useMemo(() => {
     if (!message.content) return '';
 
-    let content = message.content;
+    let content = stripTechnicalTagsForDisplay(message.content);
 
     if (isNarrator) {
       // Fix 1: normalize "**Name: **" → "**Name:**"

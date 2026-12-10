@@ -37,6 +37,11 @@ const DEFAULTS: AppSettings = {
   maxResponseTokens: null,       // null = sin límite
   defaultContextLength: 32768,   // ventana de contexto de entrada
   generationTemperature: 0.7,    // tono global (equilibrado); manda sobre el del personaje
+  // Interruptor maestro: desactivado por defecto — los parámetros de muestreo
+  // (top_p, penalizaciones, stop sequences) solo se envían al proveedor cuando
+  // el usuario los activa explícitamente. La temperatura y el límite de tokens
+  // siempre se envían.
+  advancedParamsEnabled: false,
   generationTopP: 1.0,               // sin recorte por defecto
   generationRepetitionPenalty: 1.1,  // multiplicativa; separada de frequency/presence
   generationFrequencyPenalty: 0,     // sin penalizar — penaliza por FRECUENCIA de token,
@@ -159,6 +164,7 @@ Reglas de coherencia:
 — Si se te entregó un objeto, lo tienes encima ahora mismo.
 — Si ocurrió algo físico (herida, cicatriz, cambio de estado), así estás en este momento.
 — Si hiciste una promesa o juraste algo, lo recuerdas y actúas en consecuencia.
+— Una promesa pendiente sigue pendiente: no des por cumplido, visto o entregado lo que aún no se ha narrado en la historia.
 — Si sufriste una ofensa o trauma, tu tono y disposición lo reflejan — no lo olvides ni lo perdones a la ligera.
 Estos hechos son parte de tu realidad presente, no del pasado. No rompas la coherencia de lo que ocurrió.`,
   sceneImagePrompt: `You are a visual scene director writing prompts for a Stable Diffusion / Flux image generator.
@@ -323,9 +329,11 @@ TAGS: <3-5 etiquetas separadas por comas>
 
   // Estilo de narración — inyectados justo antes del último mensaje cuando el usuario elige medium/short
   narrationMediumPrompt: `## Estilo de respuesta: MODERADO
-Mantén respuestas de longitud moderada: 3-4 párrafos como máximo. Balancea diálogo y descripción sin extenderte. Evita introducciones largas y cierra cada escena con concisión.`,
+Mantén respuestas de longitud moderada: 3-4 párrafos como máximo. Balancea diálogo y descripción sin extenderte. Evita introducciones largas y cierra cada escena con concisión.
+Prosa llana y legible: cada párrafo dice qué ocurre, quién habla y qué cambia. Una imagen sensorial por párrafo como máximo, solo si aporta información. Sin metáforas apiladas ni frases abstractas: el lector debe poder resumir cada párrafo en una frase.`,
   narrationShortPrompt: `## Estilo de respuesta: CONCISO
-Responde de forma breve y directa: máximo 2 párrafos cortos. Ve al punto esencial. Prioriza el diálogo y la acción sobre la descripción ambiental. Nada de florituras.`,
+Responde de forma breve y directa: máximo 2 párrafos cortos. Ve al punto esencial. Prioriza el diálogo y la acción sobre la descripción ambiental. Nada de florituras.
+Prosa llana: sujeto, verbo, hecho. Sin adornos sensoriales salvo los que transmitan información relevante. Si una frase no añade acción, información o carácter, bórrala.`,
   // Content moderation
   allowNsfw: false,
   nsfwBlockedMessage: `*[Moderación: el contenido de tu mensaje no está permitido con el modo NSFW desactivado. Si deseas este tipo de interacciones, activa "Permitir contenido adulto" en Ajustes → Generación.]*`,

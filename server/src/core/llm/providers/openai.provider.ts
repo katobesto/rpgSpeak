@@ -56,16 +56,19 @@ function parseModelEntry(m: RawModelEntry): ProviderModel {
 // servidor de inferencia falle (p.ej. la chat template de Qwen lanza
 // "Unexpected reasoning effort" con 'high'/'max'):
 //   • DeepSeek (V4, modo thinking): solo 'high' | 'max'.
-//   • Qwen: 'low' | 'medium' | 'xhigh' (xhigh es el default de su template).
+//   • Qwen (híbrido, p.ej. qwen3.8-flash-next): 'none' | 'low' | 'medium' |
+//     'xhigh' (xhigh es el default de su template; 'none' desactiva el
+//     thinking explícitamente — basta con omitir el parámetro porque el
+//     modelo piensa por defecto).
 //   • Resto (OpenAI, OpenRouter, LM Studio, llama.cpp, vLLM…): estándar
 //     OpenAI 'low' | 'medium' | 'high'.
 // El esfuerzo configurado se recorta al conjunto de la familia antes de enviar.
-type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 function effortFamily(model: string | undefined): { allowed: ReasoningEffort[]; default: ReasoningEffort } {
   const id = model ?? '';
   if (/deepseek/i.test(id)) return { allowed: ['high', 'max'], default: 'high' };
-  if (/qwen/i.test(id))     return { allowed: ['low', 'medium', 'xhigh'], default: 'xhigh' };
+  if (/qwen/i.test(id))     return { allowed: ['none', 'low', 'medium', 'xhigh'], default: 'xhigh' };
   return { allowed: ['low', 'medium', 'high'], default: 'high' };
 }
 
@@ -152,6 +155,9 @@ export class OpenAIProvider implements LLMProvider {
       ...(reasoning
         ? { ...(isDeepSeek ? { thinking: { type: 'enabled' } } : {}), reasoning_effort: safeEffort }
         : isDeepSeek ? { thinking: { type: 'disabled' } }
+        // Qwen híbrido (p.ej. qwen3.8-flash-next) piensa por defecto: omitir el
+        // parámetro NO desactiva el thinking. Hay que mandar effort 'none'.
+        : /qwen/i.test(request.model ?? '') ? { reasoning_effort: 'none' }
         : {}),
     };
   }

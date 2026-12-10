@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { MemoryEntry, BackgroundImage, ConversationBackground } from '@rpgspeak/shared';
 import { matchCharacterName } from '@rpgspeak/shared';
-import { generateStream } from '../../core/conversation/engine.js';
+import { generateStream, type AffinityUpdate } from '../../core/conversation/engine.js';
 import { ValidationError, NotFoundError } from '../../shared/errors.js';
 import { startSse, startSseHeartbeat } from '../../shared/sse.js';
 import { z } from 'zod';
@@ -216,6 +216,35 @@ async function buildScenePromptText(
   return filledPrompt + locationBlock + constraintBlock + DYNAMISM_BLOCK;
 }
 
+// ── POST /sync — payload de respuesta ────────────────────────────────────────
+//
+// /sync es la variante no-streaming del turno. Antes resolvía con `fullContent`
+// (la concatenación de los tokens crudos), así que devolvía al cliente lo que el
+// motor ya había limpiado y persistido: etiquetas [AFINIDAD:…] y [UBICACION:…]
+// visibles, y sin los efectos laterales del turno (A-P2.2, B-F-03, A-P10). El
+// motor ya entrega en `onDone` el contenido limpio y los cambios aplicados; esta
+// función, pura, arma el payload a partir de esos datos para poder probarla.
+export interface SyncDoneInfo {
+  messageId: string;
+  tokens: number;
+  content: string;
+  locationUpdate?: string | null;
+  affinityUpdates?: AffinityUpdate[];
+}
+
+export function buildSyncPayload(done: SyncDoneInfo) {
+  return {
+    success: true as const,
+    data: {
+      content: done.content,
+      messageId: done.messageId,
+      tokens: done.tokens,
+      locationUpdate: done.locationUpdate ?? null,
+      affinityUpdates: done.affinityUpdates ?? [],
+    },
+  };
+}
+
 export const generateRoutes: FastifyPluginAsync = async (app) => {
   app.post('/stream', async (req, reply) => {
     const result = generateSchema.safeParse(req.body);
@@ -305,10 +334,6 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     const { conversationId, message, characterId, branchId, narratorMode, overrides } = result.data;
 
     return new Promise((resolve, reject) => {
-      let fullContent = '';
-      let finalMessageId = '';
-      let finalTokens = 0;
-
       generateStream({
         conversationId,
         userMessage: message,
@@ -316,11 +341,17 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
         branchId,
         narratorMode,
         overrides,
-        onToken: (token) => { fullContent += token; },
-        onDone: ({ messageId, tokens }) => {
-          finalMessageId = messageId;
-          finalTokens = tokens;
-          resolve({ success: true, data: { content: fullContent, messageId: finalMessageId, tokens: finalTokens } });
+        // El contenido visible lo entrega el motor ya limpio en `onDone`; los
+        // tokens crudos traen las etiquetas técnicas.
+        onToken: () => {},
+        onDone: ({ messageId, tokens, content, locationUpdate, affinityUpdates }) => {
+          resolve(buildSyncPayload({
+            messageId,
+            tokens,
+            content: content ?? '',
+            locationUpdate,
+            affinityUpdates,
+          }));
         },
         onError: reject,
       });

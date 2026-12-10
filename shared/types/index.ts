@@ -663,6 +663,12 @@ export interface AppSettings {
   // Tono de respuesta del LLM (temperatura de muestreo). Global; manda sobre el
   // valor por personaje. Su efecto con thinking depende del modelo y proveedor.
   generationTemperature: number;      // 0–2; 0 = muestreo determinista si el proveedor lo admite
+  // Interruptor maestro de los parámetros avanzados de muestreo. Si está
+  // desactivado (default), el motor NO envía top_p / top_k / penalizaciones /
+  // stop sequences al proveedor — solo temperatura y límite de tokens. Los
+  // modelos modernos suelen rendir mejor sin penalizaciones explícitas, así que
+  // el bypass está activo salvo que el usuario las necesite.
+  advancedParamsEnabled: boolean;
   // Parámetros avanzados de muestreo — global, mandan sobre character.llmParams.
   // El adaptador omite los controles incompatibles con el modo de razonamiento.
   generationTopP: number;             // 1.0 = sin recorte (default OpenAI-compatible)
@@ -755,7 +761,7 @@ export interface AppSettings {
   // familia del modelo (DeepSeek: high|max · Qwen: low|medium|xhigh · resto:
   // low|medium|high); el proveedor los recorta antes de enviarlos.
   reasoningEnabled: boolean;
-  reasoningEffort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  reasoningEffort: 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   // Cloudflare Access — para proteger ComfyUI remoto tras un túnel
   comfyUiCfClientId: string | null;
   comfyUiCfClientSecret: string | null;
@@ -803,7 +809,7 @@ export interface GenerateRequest {
   /** When true, adds provider.allow_fallbacks:false to OpenRouter requests. */
   disableFallbacks?: boolean;
   /** Enables reasoning mode; `effort` is clamped per model family by the provider. */
-  reasoning?: { enabled: boolean; effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; expose?: boolean };
+  reasoning?: { enabled: boolean; effort?: 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'; expose?: boolean };
 }
 
 export interface ChatMessage {
