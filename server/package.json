@@ -26,8 +26,7 @@
     "fastify": "^4.27.0",
     "jsonwebtoken": "^9.0.3",
     "msedge-tts": "^2.0.5",
-    "node-fetch": "^3.3.2",
-    "uuid": "^9.0.1",
+    "uuid": "^11.0.5",
     "zod": "^3.22.4"
   },
   "devDependencies": {
@@ -35,10 +34,9 @@
     "@types/better-sqlite3": "^7.6.10",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20.11.30",
-    "@types/uuid": "^9.0.8",
     "@typescript-eslint/eslint-plugin": "^7.4.0",
     "@typescript-eslint/parser": "^7.4.0",
-    "drizzle-kit": "^0.21.4",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^8.57.0",
     "pino-pretty": "^11.0.0",
     "tsx": "^4.7.2",
