@@ -1,14 +1,14 @@
 services:
-    c11dh3vnmhu2t9218rzohuyk-122846328390:
-        image: 'c11dh3vnmhu2t9218rzohuyk:730e4a7032fcfc25f9ccd6178584c5d1de0fd93a'
-        container_name: c11dh3vnmhu2t9218rzohuyk-122846328390
+    c11dh3vnmhu2t9218rzohuyk-20261210T213540:
+        image: 'c11dh3vnmhu2t9218rzohuyk:88b47653384c80b449178c3c065a51784e893611'
+        container_name: c11dh3vnmhu2t9218rzohuyk-20261210T213540
         restart: unless-stopped
         expose:
             - '3000'
         networks:
             coolify:
                 aliases:
-                    - c11dh3vnmhu2t9218rzohuyk-122846328390
+                    - c11dh3vnmhu2t9218rzohuyk-20261210T213540
         mem_limit: '0'
         memswap_limit: '0'
         mem_swappiness: 60
@@ -59,8 +59,8 @@ services:
             - 'caddy_1=https://rpgspeak.javierbenzo.com'
             - caddy_ingress_network=coolify
             - coolify.managed=true
-            - coolify.version=4.1.1
-            - coolify.applicationId=2
+            - coolify.version=4.7.10
+            - coolify.applicationUuid=c11dh3vnmhu2t9218rzohuyk
             - coolify.type=application
             - coolify.name=c11dh3vnmhu2t9218rzohuyk
             - coolify.resourceName=rpg-speakmain-c11dh3vnmhu2t9218rzohuyk

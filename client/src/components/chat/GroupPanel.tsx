@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Plus, Minus, BookOpen } from 'lucide-react';
+import { X, Plus, Minus, BookOpen, Heart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { charactersApi } from '../../api/characters.ts';
 import { storiesApi } from '../../api/stories.ts';
@@ -7,7 +7,8 @@ import { conversationsApi } from '../../api/conversations.ts';
 import { useChatStore } from '../../stores/chat.store.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { CharacterMemoriesModal } from './CharacterMemoriesModal.tsx';
-import type { Character, Story, ConversationCharacterLink } from '@rpgspeak/shared';
+import type { Character, Story, ConversationCharacterLink, AffinityDifficulty } from '@rpgspeak/shared';
+import { AFFINITY_DIFFICULTY_LEVELS, effectiveAffinityDifficulty } from '@rpgspeak/shared';
 
 interface GroupPanelProps {
   open: boolean;
@@ -16,6 +17,10 @@ interface GroupPanelProps {
   currentCharacterIds: string[];
   currentStoryIds: string[];
   characterLinks?: ConversationCharacterLink[];
+  /** Nivel guardado en `conversation.metadata.affinityDifficulty` (undefined = sin elegir). */
+  affinityDifficulty?: AffinityDifficulty;
+  /** Avisa al padre del cambio para que refresque su copia de la conversación activa. */
+  onAffinityDifficultyChange?: (level: AffinityDifficulty) => void;
   onUpdate: (characterIds: string[], storyIds: string[]) => void;
 }
 
@@ -34,6 +39,8 @@ export function GroupPanel({
   currentCharacterIds,
   currentStoryIds,
   characterLinks = [],
+  affinityDifficulty,
+  onAffinityDifficultyChange,
   onUpdate,
 }: GroupPanelProps) {
   const [activeTab, setActiveTab] = useState<Tab>('characters');
@@ -66,11 +73,27 @@ export function GroupPanel({
     onUpdate(currentCharacterIds, currentStoryIds.filter((s) => s !== id));
   }
 
+  // ── Dificultad de afinidad (por conversación) ────────────────────────────────
+  // Cuánta resistencia opone el personaje al contacto físico no consentido. Cada
+  // nivel lleva su propia directiva en el reglamento de intimidad del prompt; no
+  // toca la afinidad guardada ni la ficha del personaje.
+  async function changeAffinityDifficulty(level: AffinityDifficulty) {
+    await conversationsApi.updateAffinityDifficulty(conversationId, level);
+    // El prompt lo lee del `conversation.metadata`, así que la fuente de verdad es
+    // la conversación: el padre refresca su copia y la lista cacheada.
+    onAffinityDifficultyChange?.(level);
+  }
+
   async function changeAffinity(charId: string, currentAffinity: number, delta: number) {
     const newAffinity = Math.max(1, Math.min(100, currentAffinity + delta));
     await conversationsApi.updateCharacterAffinity(conversationId, charId, newAffinity);
     updateCharacterAffinities([{ characterId: charId, newAffinity }]);
   }
+
+  const affinityDifficultyLevel = effectiveAffinityDifficulty(
+    affinityDifficulty as AffinityDifficulty | undefined,
+  );
+  const activeAffinityLevel = AFFINITY_DIFFICULTY_LEVELS[affinityDifficultyLevel];
 
   const currentChars: Character[] = allCharacters.filter((c) => currentCharacterIds.includes(c.id));
   const availableChars: Character[] = allCharacters.filter((c) => !currentCharacterIds.includes(c.id));
@@ -192,6 +215,37 @@ export function GroupPanel({
               )}
 
               {/* Available characters */}
+              {/* Dificultad de afinidad: control de la conversación, no del personaje
+                  (por eso va aquí y no en el editor de ficha). */}
+              {currentChars.length > 0 && (
+                // `key` estable: sin él React remonta la sección al cambiar los
+                // personajes del grupo y el <select> pierde el foco/nodo en mitad
+                // de la interacción.
+                <section key="affinity-difficulty">
+                  <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider mb-2">
+                    Dificultad de afinidad
+                  </p>
+                  <div className="p-2 rounded-lg space-y-1.5" style={{ background: 'var(--surface-2)' }}>
+                    <div className="flex items-center gap-1.5">
+                      <Heart size={11} className="text-text-muted flex-shrink-0" />
+                      <select
+                        value={affinityDifficultyLevel}
+                        onChange={(e) => changeAffinityDifficulty(Number(e.target.value) as AffinityDifficulty)}
+                        className="flex-1 min-w-0 bg-transparent text-[11px] text-text-primary outline-none"
+                        aria-label="Dificultad de afinidad de esta conversación"
+                      >
+                        {AFFINITY_DIFFICULTY_LEVELS.map((lvl) => (
+                          <option key={lvl.level} value={lvl.level}>{lvl.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <p className="text-[10px] leading-snug text-text-muted">
+                      {activeAffinityLevel.hint} — modula la resistencia al contacto, no lo que la ficha escribe del personaje.
+                    </p>
+                  </div>
+                </section>
+              )}
+
               {availableChars.length > 0 && (
                 <section>
                   <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider mb-2">

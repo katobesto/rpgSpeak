@@ -1,5 +1,5 @@
 import { api } from './client.ts';
-import type { Conversation, Message, CreateConversationDto, UpdateConversationDto, CreateMessageDto, PartyState, PlayerSheet, DiceDifficulty } from '@rpgspeak/shared';
+import type { Conversation, Message, CreateConversationDto, UpdateConversationDto, CreateMessageDto, PartyState, PlayerSheet, DiceDifficulty, AffinityDifficulty } from '@rpgspeak/shared';
 
 // Extended update type that includes group management fields the server accepts
 type UpdateConversationExtended = UpdateConversationDto & {
@@ -41,6 +41,9 @@ export const conversationsApi = {
   /** Nivel de tiradas de dados de esta conversación (0-3). */
   updateDiceDifficulty: (convId: string, diceDifficulty: DiceDifficulty) =>
     api.patch<Conversation>(`/conversations/${convId}/dice-difficulty`, { diceDifficulty }),
+  /** Dificultad de afinidad de esta conversación (0-4): resistencia al contacto no consentido. */
+  updateAffinityDifficulty: (convId: string, affinityDifficulty: AffinityDifficulty) =>
+    api.patch<Conversation>(`/conversations/${convId}/affinity-difficulty`, { affinityDifficulty }),
   /** Regreso después de la muerte: rebobina la historia al ancla del bucle. */
   deathRewind: (id: string) =>
     api.post<{ conversation: Conversation; deleted: number }>(`/conversations/${id}/death-rewind`, {}),

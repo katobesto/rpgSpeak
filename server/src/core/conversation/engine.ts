@@ -1,5 +1,5 @@
-import type { GenerateRequest, Character, Story, Message, Conversation, MemoryEntry, PartyState, DeathLoopState, WorldState, StoryCalendar, SceneDirectorState, CharacterSceneState, NpcSceneState, RpgStats, DiceDifficulty } from '@rpgspeak/shared';
-import { matchCharacterName, effectiveDiceDifficulty } from '@rpgspeak/shared';
+import type { GenerateRequest, Character, Story, Message, Conversation, MemoryEntry, PartyState, DeathLoopState, WorldState, StoryCalendar, SceneDirectorState, CharacterSceneState, NpcSceneState, RpgStats, DiceDifficulty, AffinityDifficulty } from '@rpgspeak/shared';
+import { matchCharacterName, effectiveDiceDifficulty, effectiveAffinityDifficulty } from '@rpgspeak/shared';
 import {
   computeClock, formatHeader, normalizeWorldState, parseTimeAdvance, parseSceneTag,
   applySceneTime, currentMinuteOfDay, DEFAULT_ADVANCE_MINUTES,
@@ -762,6 +762,14 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       isAdventureMode,
     );
 
+    // Dificultad de afinidad de ESTA conversación: cuánta resistencia opone el
+    // personaje al contacto físico no consentido. Igual que las tiradas, es una
+    // preferencia de mesa por partida, así que se resuelve aquí y viaja al
+    // contexto (nunca en el prefijo cacheable del personaje).
+    const affinityDifficulty = effectiveAffinityDifficulty(
+      (conversation.metadata as { affinityDifficulty?: AffinityDifficulty } | null)?.affinityDifficulty,
+    );
+
     // Modo "Regreso después de la muerte": activo si alguna historia vinculada
     // lo tiene habilitado. El estado del bucle vive en conversation.metadata.
     const deathModeActive = linkedStories.some((s) => s.deathMode);
@@ -950,6 +958,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       narratorMode,
       adventureMode: isAdventureMode,
       diceDifficulty,
+      affinityDifficulty,
       preResolvedDiceRoll,
       userDisplayName: opts.userDisplayName,
       characterAffinities,
@@ -1670,6 +1679,8 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         ...(narratorMode ? { narrator: true } : {}),
         ...(thinkAccumulated ? { thinkContent: thinkAccumulated } : {}),
         ...(diceRoll ? { diceRoll } : {}),
+        ...(affinityUpdates.length ? { affinityUpdates } : {}),
+        ...(fastLlmDebug ? { fastLlmDebug } : {}),
         promptMessages: finalMessages,
       },
     });

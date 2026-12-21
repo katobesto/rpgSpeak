@@ -151,6 +151,24 @@ export const conversationRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ success: true, data: updated });
   });
 
+  // PATCH /api/conversations/:id/affinity-difficulty — cuánta resistencia opone
+  // el personaje al contacto físico NO consentido en ESTA conversación (0-4:
+  // Muy difícil → Muy fácil). Vive en metadata, junto a diceDifficulty: cada
+  // nivel lleva su propia directiva en el reglamento de intimidad y no cambia la
+  // afinidad ni la ficha del personaje.
+  app.patch<{ Params: { id: string } }>('/:id/affinity-difficulty', async (req, reply) => {
+    const result = z.object({ affinityDifficulty: z.number().int().min(0).max(4) }).safeParse(req.body);
+    if (!result.success) throw new ValidationError(result.error.issues[0].message);
+    const conv = convRepo.findById(req.params.id);
+    if (!conv) throw new NotFoundError('Conversation', req.params.id);
+
+    const meta = (conv.metadata ?? {}) as Record<string, unknown>;
+    const updated = convRepo.update(req.params.id, {
+      metadata: { ...meta, affinityDifficulty: result.data.affinityDifficulty },
+    });
+    return reply.send({ success: true, data: updated });
+  });
+
   // PATCH /api/conversations/:id/characters/:charId/affinity
   app.patch<{ Params: { id: string; charId: string } }>(
     '/:id/characters/:charId/affinity',

@@ -3,12 +3,17 @@ import { test, mock } from 'node:test';
 import { sql } from 'drizzle-orm';
 import type { Character, Message, ChatMessage, Story, NarrativeThread } from '@rpgspeak/shared';
 import { initDb } from '../src/db/index.js';
+import { runMigrations } from '../src/db/migrations.js';
+import { messages as messagesTable } from '../src/db/schema.js';
+import { generateStream } from '../src/core/conversation/engine.js';
 import { buildContext, buildVarietyBlock } from '../src/core/conversation/context-builder.js';
 import { trimContext, trimContextWithSummary, estimateContextTokens } from '../src/core/conversation/context-trimmer.js';
 import { CONVERSATION_PROMPTS, resolveConversationPrompt } from '../src/modules/settings/conversation-prompts.js';
 import { ProviderRepository } from '../src/modules/providers/provider.repository.js';
 import { stripTechnicalTags, charsInScene, resolveLegacyAffinityTags, shouldCheckPreviousVoice } from '../src/core/conversation/engine.js';
 import { buildSyncPayload } from '../src/modules/generate/generate.routes.js';
+import { effectiveAffinityDifficulty, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/shared';
+import type { AffinityDifficulty } from '@rpgspeak/shared';
 
 // Base aislada en memoria: ninguna prueba abre los datos de una partida real.
 const db = initDb(':memory:');
@@ -323,6 +328,81 @@ test('legacy affinity tags only move characters present in the scene', () => {
   assert.deepEqual(twice.updates, [{ characterId: 'aria', newAffinity: 55, previousAffinity: 50 }]);
 });
 
+test('the persisted assistant message keeps affinityUpdates in its metadata', async () => {
+  // Causa raíz del informe docs/reports/afinidad-plana.md: el msgRepo.update
+  // final del motor construía la metadata desde cero y nunca incluía
+  // `affinityUpdates`, así que la barra «+1 / -2» del MessageItem (lee
+  // message.metadata.affinityUpdates) solo se veía en la sesión viva y
+  // desaparecía al recargar, aunque la afinidad sí se hubiera aplicado.
+  const testDb = initDb(':memory:');
+  runMigrations(testDb);
+  const now = new Date().toISOString();
+  const pid = 'aria';
+  // name = 'Meira' (id 'aria'): si la etiqueta del mock no se parseara, el warn
+  // «nombre desconocido» listaría los nombres válidos y delataría la causa.
+  testDb.run(sql`INSERT INTO characters (id, name, created_at, updated_at) VALUES (${pid}, 'Meira', ${now}, ${now})`);
+  testDb.run(sql`INSERT INTO providers (id, name, type, base_url, default_model, is_enabled, config, created_at, updated_at) VALUES ('prov-persist', 'Mock', 'openai', 'http://localhost:1', 'mock-model', 1, '{}', ${now}, ${now})`);
+  testDb.run(sql`INSERT INTO conversations (id, title, active_character_id, created_at, updated_at) VALUES ('conv-persist', 'Persistencia', ${pid}, ${now}, ${now})`);
+  testDb.run(sql`INSERT INTO conversation_characters (conversation_id, character_id, "order", affinity) VALUES ('conv-persist', ${pid}, 0, 50)`);
+  // runMigrations siembra 'default-ollama' (provider+settings); sin esto la
+  // resolución caería en él y el mock no serviría. Se sobreescribe vía UPSERT.
+  testDb.run(sql`INSERT INTO settings (key, value, updated_at) VALUES ('defaultProviderId', 'prov-persist', ${now}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+  testDb.run(sql`INSERT INTO settings (key, value, updated_at) VALUES ('defaultModelId', 'mock-model', ${now}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+
+  // Mock del provider: stream() devuelve el turno con la etiqueta legacy.
+  // generate() cubre cualquier llamada de enriquecimiento de fondo (no-op).
+  const encoder = new TextEncoder();
+  const sse = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
+  const meta = { id: 'mock', model: 'mock-model' };
+  const nonStream = {
+    ...meta,
+    choices: [{ message: { role: 'assistant', content: 'Te miro a los ojos y sonrío.\n\n[AFINIDAD:Meira:+2]' }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 5, completion_tokens: 8, total_tokens: 13 },
+  };
+  mock.method(globalThis, 'fetch', async (_url: unknown, init?: { body?: string }) => {
+    const reqBody = init?.body ? JSON.parse(String(init.body)) : {};
+    if (reqBody.stream !== true) {
+      return new Response(JSON.stringify(nonStream), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    const chunks = [
+      sse({ ...meta, choices: [{ delta: { content: 'Te miro a los ojos y sonrío.' } }] }),
+      sse({ ...meta, choices: [{ delta: { content: '\n\n[AFINIDAD:Meira:+2]' } }] }),
+      'data: [DONE]\n\n',
+    ];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { for (const chunk of chunks) controller.enqueue(encoder.encode(chunk)); controller.close(); },
+    });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  });
+  try {
+    let done: { affinityUpdates: Array<{ characterId: string; newAffinity: number; previousAffinity?: number }> } | null = null;
+    let streamError: Error | null = null;
+    await generateStream({
+      conversationId: 'conv-persist', userMessage: 'Hola Aria',
+      onToken: () => {}, onDone: (d) => { done = d as typeof done; }, onError: (e) => { streamError = e; },
+    });
+    assert.equal(streamError, null, 'generateStream no debió fallar');
+    assert.ok(done, 'onDone debió emitirse');
+    assert.deepEqual(done!.affinityUpdates, [{ characterId: 'aria', newAffinity: 52, previousAffinity: 50 }]);
+
+    // LA aserción de regresión: los updates quedan en la metadata del mensaje
+    // persistido (MessageItem los lee tras recargar), no solo en la sesión viva.
+    const rows = testDb.select().from(messagesTable).all();
+    const assistant = rows.find((r) => r.role === 'assistant');
+    assert.ok(assistant, 'debe existir el mensaje assistant persistido');
+    // La lectura raw devuelve metadata como TEXT; se parsea como hace el repositorio.
+    const meta = JSON.parse(assistant.metadata as unknown as string) as { affinityUpdates?: unknown };
+    assert.deepEqual(meta.affinityUpdates, [{ characterId: 'aria', newAffinity: 52, previousAffinity: 50 }]);
+    // La afinidad de conversation_characters sigue moviéndose como siempre.
+    const [link] = testDb.all<{ affinity: number }>(sql`SELECT affinity FROM conversation_characters WHERE conversation_id = 'conv-persist' AND character_id = 'aria'`);
+    assert.equal(link?.affinity, 52);
+    // Y el contenido persistido se queda limpio de etiquetas.
+    assert.doesNotMatch(assistant.content, /\[AFINIDAD:/);
+  } finally {
+    mock.restoreAll();
+  }
+});
+
 test('the affinity self-report block forbids tagging absent characters', async () => {
   const bren: Character = { ...character, id: 'bren', name: 'Bren' };
   const result = await buildContext({
@@ -369,6 +449,127 @@ test('character mode never receives the gesture guide it contradicts', async () 
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true, groupCharacters: [bren] });
   assert.match(asNarrator.messages[0].content, /## Acciones \(solo si el formato las permite\)/);
+});
+
+test('the sheet outranks the affinity number, and the number stops acting as a lock', async () => {
+  // La afinidad era un botón de bloqueo ("< 80 rechaza el contacto íntimo"): un
+  // personaje escrito como lanzado se comportaba como tímido por llevar puntos.
+  // Ahora el número marca la temperatura y la ficha pone sus límites concretos.
+  // `intimacyContext` lo dispara el regex del engine (palabras concretas: tocar
+  // +pecho, manoseo, follar, golpe…), no cualquier contacto: con afinidad baja el
+  // bloque solo entra si la acción cae en ese patrón.
+  const contacto = [message(0), message(1), message(2, 'Le toco el pecho')];
+  const neutro = [message(0), message(1), message(2, 'Hablamos de la ruta')];
+  const footerOf = (r: Awaited<ReturnType<typeof buildContext>>) =>
+    r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
+
+  // Acción física detectada → el reglamento entra aunque la afinidad no llegue al umbral.
+  const low = await buildContext({ ...options, messages: contacto, intimacyContext: true,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 30 }] });
+  assert.match(footerOf(low), /## Contacto e intimidad/);
+
+  // Afinidad media (45+) → el reglamento ya está en la mesa SIN acción física.
+  // Con el umbral viejo (60) una escena de romance a 50 se quedaba sin regla.
+  const mid = await buildContext({ ...options, messages: neutro,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  const midFooter = footerOf(mid);
+  assert.match(midFooter, /## Contacto e intimidad/);
+  assert.match(midFooter, /La afinidad marca la temperatura del contacto/);
+  assert.match(midFooter, /ese detalle manda sobre la afinidad/);
+  assert.match(midFooter, /se muestra la tensión en vez de resolverla/);
+  // El bloqueo en seco de antes no puede volver.
+  assert.doesNotMatch(midFooter, /Con afinidad menor de 80, rechaza el contacto íntimo/);
+  // Salida al bucle del "no": el rechazo en voz alta es la última instancia.
+  assert.match(midFooter, /Un "no" no tiene por qué ser una frase/);
+  assert.match(midFooter, /Un rechazo en voz alta se reserva/);
+  assert.match(midFooter, /No repitas el mismo reglamento de límites/);
+
+  // Afinidad alta: mismo reglamento, sin convertir el número en consentimiento.
+  const high = await buildContext({ ...options, messages: neutro,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 92 }] });
+  assert.match(footerOf(high), /Con afinidad de 80 o más, la intimidad es posible/);
+
+  // Por debajo del umbral y sin acción física: no se cuela un reglamento que no aplica.
+  const cold = await buildContext({ ...options, messages: neutro,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 30 }] });
+  assert.doesNotMatch(footerOf(cold), /## Contacto e intimidad/);
+  // Y el estado emocional no puede sonar a veto: era lo que provocaba un "no" en cada turno.
+  const allText = mid.messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(allText, /NO ha dado consentimiento para contacto íntimo/);
+  assert.match(allText, /no está aún establecido/);
+
+  // Sin afinidad declarada no se inventa el bloque.
+  const none = await buildContext({ ...options, messages: contacto, intimacyContext: true });
+  assert.doesNotMatch(footerOf(none), /## Contacto e intimidad/);
+});
+
+test('la dificultad de afinidad cambia la directiva del contacto y deja la ficha mandando', async () => {
+  // El dato vive POR CONVERSACIÓN (conversation.metadata.affinityDifficulty) y cada
+  // nivel lleva su propio texto sobre cuánto le cuesta al personaje oponer
+  // resistencia al contacto no consentido. No es un umbral: el texto dice
+  // directamente con qué afinidad opone resistencia.
+  const neutro = [message(0), message(1), message(2, 'Hablamos de la ruta')];
+  const footerOf = (r: Awaited<ReturnType<typeof buildContext>>) =>
+    r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
+
+  const porNivel = await Promise.all(
+    ([0, 1, 2, 3, 4] as AffinityDifficulty[]).map((affinityDifficulty) =>
+      buildContext({ ...options, messages: neutro, affinityDifficulty,
+        characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] }),
+    ),
+  );
+
+  // Cada nivel inyecta SU texto, y son cinco textos distintos entre sí.
+  const etiquetas = ['Muy difícil', 'Difícil', 'Normal', 'Fácil', 'Muy fácil'];
+  for (const [i, result] of porNivel.entries()) {
+    const footer = footerOf(result);
+    assert.match(footer, /## Contacto e intimidad/);
+    assert.match(footer, new RegExp(`Dificultad de afinidad: ${etiquetas[i]}`));
+    // La ficha manda sobre el nivel: es la regla que no puede perderse.
+    assert.match(footer, /lo que la ficha fija sobre el contacto físico sigue mandando/);
+  }
+  const textos = porNivel.map((r) =>
+    footerOf(r).split('Dificultad de afinidad:')[1] ?? '');
+  assert.equal(new Set(textos).size, 5);
+
+  // Sin preferencia guardada se conserva el comportamiento histórico (Normal).
+  const sinPreferencia = await buildContext({ ...options, messages: neutro,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  assert.equal(effectiveAffinityDifficulty(undefined), 2);
+  assert.match(footerOf(sinPreferencia), /Dificultad de afinidad: Normal/);
+
+  // "Muy fácil" suaviza la resistencia, NO reescribe el carácter: un nivel abierto
+  // no puede abrir una ficha cerrada ni borrar sus límites concretos.
+  const abierta = await buildContext({ ...options, messages: neutro, affinityDifficulty: 4,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  const pieAbierto = footerOf(abierta);
+  assert.match(pieAbierto, /Recibe el contacto físico no consentido casi siempre/);
+  assert.match(pieAbierto, /Su "no" se reserva para lo que la ficha marca como límite concreto/);
+  const fichaCerrada = await buildContext({ ...options,
+    character: { ...character, personality: 'Reservada y cerrada al contacto: no tolera que la toquen sin aviso' },
+    messages: neutro, affinityDifficulty: 4,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  assert.match(fichaCerrada.messages[0].content, /no tolera que la toquen sin aviso/);
+  assert.match(footerOf(fichaCerrada), /Dificultad de afinidad: Muy fácil/);
+
+  // El nivel no toca el prefijo cacheable (va con los bloques tardíos, junto al
+  // reglamento de intimidad): cambia por conversación, no con la ficha.
+  assert.equal(abierta.prefixCount, sinPreferencia.prefixCount);
+  assert.deepEqual(
+    abierta.messages.slice(0, abierta.prefixCount),
+    sinPreferencia.messages.slice(0, sinPreferencia.prefixCount),
+  );
+
+  // El umbral de romance vivo sigue siendo 45 y NO depende del nivel: lo que cambia
+  // por nivel es la resistencia, no la temperatura emocional del vínculo.
+  for (const affinityDifficulty of [0, 2, 4] as AffinityDifficulty[]) {
+    const en = await buildContext({ ...options, messages: neutro, affinityDifficulty,
+      characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: ROMANCE_LIVE_THRESHOLD }] });
+    const bajo = await buildContext({ ...options, messages: neutro, affinityDifficulty,
+      characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: ROMANCE_LIVE_THRESHOLD - 1 }] });
+    assert.match(footerOf(en), /## Contacto e intimidad/);
+    assert.doesNotMatch(footerOf(bajo), /## Contacto e intimidad/);
+  }
 });
 
 test('voice guard also runs when the mode changes from narrator to character', () => {

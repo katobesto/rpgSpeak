@@ -1,4 +1,5 @@
-import type { ChatMessage, Character, Story, Message, MemoryEntry, ContextItem, PartyState, DeathLoopState, NarrativeThread, SceneDirectorState, CharacterSceneState, RpgStats, ConversationNote, DiceRollResult } from '@rpgspeak/shared';
+import type { ChatMessage, Character, Story, Message, MemoryEntry, ContextItem, PartyState, DeathLoopState, NarrativeThread, SceneDirectorState, CharacterSceneState, RpgStats, ConversationNote, DiceRollResult, AffinityDifficulty } from '@rpgspeak/shared';
+import { DEFAULT_AFFINITY_DIFFICULTY, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/shared';
 import { MemoryRepository } from '../memory/memory.repository.js';
 import { diceRollInstruction, buildResolvedDiceBlock } from './dice.js';
 import { ContextRepository, type ContextItemWithEmbedding } from '../../modules/context/context.repository.js';
@@ -36,6 +37,11 @@ export interface BuildContextOptions {
   /** Nivel de tiradas de esta conversación (0-3), ya resuelto por el engine.
    *  Manda sobre adventureMode: es la preferencia explícita del usuario. */
   diceDifficulty?: number;
+  /** Dificultad de afinidad de ESTA conversación (0-4), ya resuelta por el
+   *  engine: cuánto le cuesta al personaje oponer resistencia al contacto físico
+   *  no consentido. Ajusta el reglamento de intimidad, no la ficha del
+   *  personaje (que sigue mandando sobre la afinidad). */
+  affinityDifficulty?: AffinityDifficulty;
   /** Tirada YA resuelta por el árbitro dedicado (resolveDiceTriggerAsync) antes
    *  de esta generación — ver dice.ts. Cuando llega, sustituye a la
    *  instrucción de "pide una tirada si hace falta" por el HECHO ya consumado:
@@ -403,6 +409,30 @@ export const HISTORY_ATTRIBUTION_NOTE =
 // emocional lo normal es emitir ±1/±2; omitir queda para turnos triviales.
 // Antes ("si nada relevante cambió, NO pongas etiqueta") el modelo casi nunca
 // la emitía y la relación quedaba congelada.
+/**
+ * Dificultad de afinidad: cuánto le cuesta al personaje OPONER resistencia al
+ * contacto físico no consentido. Vive en `conversation.metadata`
+ * (`affinityDifficulty`) y se resuelve por conversación en el engine.
+ *
+ * Cada nivel lleva su propio texto porque lo que cambia no es un umbral
+ * (la afinidad ya marca la temperatura) sino la COSTUMBRE del personaje: cuánta
+ * resistencia opone, cómo avisa antes del "no" y cuánta holgura le deja la
+ * ficha. El texto siempre reafirma el orden: la ficha manda, el nivel solo
+ * modula la resistencia.
+ */
+export const AFFINITY_RESISTANCE_DIRECTIVES: ReadonlyArray<string> = [
+  // 0 — Muy difícil
+  `Dificultad de afinidad: Muy difícil. Con afinidad menor de 60 opone resistencia de forma sostenida al contacto físico no consentido: casi todo gesto que ella no haya buscado le llega como una intrusión que hay que apartar. Frena antes de que el gesto termine, se aparta, se tensa, corta el contacto; lo dice en voz alta solo cuando insistan de verdad. Con afinidad de 60 a 79 la resistencia sigue siendo notoria: aceptas el contacto que la ficha admita, pero avisando con el cuerpo y sin regalar cercanía por educación. Con afinidad de 80 o más la resistencia baja mucho, y aun así el contacto se gana: se nota que le apetece, no que se lo tomen por hecho.`,
+  // 1 — Difícil
+  `Dificultad de afinidad: Difícil. Con afinidad menor de 70 opone resistencia al contacto físico no consentido con frecuencia: el gesto se recibe a medias, con un segundo de duda, y el cuerpo se aleja lo justo. No hace falta una frase para decir que no: la resistencia se ve primero y se verbaliza al final. Con afinidad de 70 a 79 la resistencia es puntual: aceptas lo que la ficha admite y marcas lo que no. Con afinidad de 80 o más dejas pasar casi todo lo que la ficha no rechace expresamente.`,
+  // 2 — Normal
+  `Dificultad de afinidad: Normal. No rebaja ni endurece la resistencia: la afinidad marca la temperatura del contacto y la ficha decide qué le cabe, sin que el número actúe como candado. Con afinidad baja el contacto no consentido le sorprende y puede aceptarlo, apartarlo o desviarlo; con afinidad alta la intimidad es posible según el momento y la personalidad.`,
+  // 3 — Fácil
+  `Dificultad de afinidad: Fácil. Con afinidad menor de 45 opone poca resistencia al contacto físico no consentido: deja pasar el gesto, lo tolera sin convertirlo en conflicto y avisa solo si algo molesta de verdad. Con afinidad de 45 a 79 corresponde la mayoría de los contactos que la ficha no rechace, y el "no" se reserva para lo que la ficha marca como límite. Con afinidad de 80 o más ya no queda resistencia: recibe el contacto como algo natural.`,
+  // 4 — Muy fácil
+  `Dificultad de afinidad: Muy fácil. Recibe el contacto físico no consentido casi siempre: el gesto llega y lo deja estar, incluso con afinidad baja — con afinidad menor de 40 le sobra la cercanía y no la rechaza por principio. Su "no" se reserva para lo que la ficha marca como límite concreto o para lo que cruza de verdad su carácter: insistencia tras la primera vez, prisa, mano en el sitio equivocado. La resistencia mínima no la vuelve complaciente: mantiene el carácter, y la ficha manda.`,
+];
+
 export const AFFINITY_SELF_REPORT_INSTRUCTION =
   `## ACTUALIZACIÓN DE AFINIDAD — MARCADOR TÉCNICO OBLIGATORIO\n` +
   `No hay analizador externo: ERES TÚ quien registra los cambios de afinidad emitiendo una etiqueta técnica.\n` +
@@ -881,6 +911,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     narratorMode = false,
     adventureMode = false,
     diceDifficulty = 0,
+    affinityDifficulty = DEFAULT_AFFINITY_DIFFICULTY,
     preResolvedDiceRoll,
     userDisplayName,
     characterAffinities,
@@ -1063,9 +1094,12 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
         affinity >= 41 ? 'cordial pero SIN interés romántico — desvía los avances con naturalidad' :
         affinity >= 21 ? 'frialdad y desconfianza — ni cercanía ni romance' :
                          'hostilidad activa';
+      // El dato del estado emocional no puede sonar a veto: "NO ha dado
+      // consentimiento" se leía como prohibición y el modelo respondía con un
+      // "no" en cada turno. Describe la temperatura y deja la decisión a la ficha.
       const intimacy = affinity >= 80
         ? 'intimidad posible según su voluntad y la situación'
-        : 'NO ha dado consentimiento para contacto íntimo';
+        : 'el contacto íntimo no está aún establecido: le puede apetecer o no según su carácter';
       return `- ${name}: afinidad ${affinity}/100 — ${romance}; ${intimacy}`;
     });
 
@@ -1085,28 +1119,58 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       `La afinidad actual prevalece sobre el potencial romántico de la ficha; no cambia la personalidad ni implica consentimiento automático. ` +
       `El aprecio se expresa en el trato, sin recapitular méritos del jugador. A baja afinidad, no prometas romance futuro.`;
 
+    // El número marca la DIRECCIÓN, no un botón de bloqueo. Antes el reglamento
+    // decía "con < 80 rechaza el contacto íntimo": eso convertía la afinidad en la
+    // dueña del carácter y un personaje escrito como atrevido se comportaba como
+    // tímida solo por llevar 64 puntos. Ahora el número fija la temperatura y la
+    // ficha fija si ese contacto le cabe o le choca.
     const intimacyDirective =
       `## Contacto e intimidad\n` +
-      `Con afinidad menor de 80, rechaza el contacto íntimo con claridad y de forma proporcional al vínculo, sin normalizarlo ni corresponderlo. ` +
+      `La afinidad marca la temperatura del contacto, no un permiso que se concede o se deniega: decide cuánto le apetece a ella, no si puede permitírselo. ` +
+      `Con afinidad menor de 80 el contacto íntimo le sorprende: puede aceptarlo, apartarlo o convertirlo en algo distinto según su carácter y el momento, sin excusarse por ello ni correspondarlo por educación. ` +
       `Con afinidad de 80 o más, la intimidad es posible según la personalidad y el momento, nunca obligatoria. ` +
+      `Si la ficha establece un límite o un gusto concreto sobre el contacto físico (qué le agrada, qué no tolera, qué le descompone), ese detalle manda sobre la afinidad: un límite de la ficha no se eleva por subir puntos y una abierta a la cercanía de la ficha no se cierra por llevar menos de 80. ` +
+      `Un "no" no tiene por qué ser una frase. Antes de un rechazo explícito hay un abanico de respuestas que también son información y que hay que usar primero: que se congele un segundo y no se mueva, que se ría sin devolver el gesto, que cambie de tema y no lo retome, que se acerque media palmada menos de lo esperado, que deje la mano donde está sin cogerla, que conteste otra cosa. Un rechazo en voz alta se reserva para lo que de verdad lo cruza: que se lo tomen por educación, que insistan después de la primera vez, que se mueva la raya sin avisar. ` +
+      `No repitas el mismo reglamento de límites en cada turno: si ya lo puso de manifiesto, no lo vuelvas a explicar, cambia el modo en que lo muestra (más cerca, más callada, se ríe, se le escapa algo que no pretendía decir). ` +
+      `Si el carácter de la ficha y la afinidad se contradicen, se muestra la tensión en vez de resolverla: que dude, que pida tiempo, que se contradiga en voz alta, pero no que se comporte como el número. ` +
       `En una escena íntima ya aceptada, mantén su continuidad sin reiniciar el mismo discurso en cada turno. ` +
       `Una señal de rechazo, incomodidad o petición de parar siempre prevalece; respeta también cualquier límite concreto del personaje. ` +
       `La confianza se apoya en lo vivido y no transforma por sí sola el carácter ni acelera el romance.`;
 
+    // Dificultad de afinidad de ESTA conversación: cuánta resistencia opone al
+    // contacto no consentido. Va DESPUÉS del reglamento para que el nivel se lea
+    // como la última palabra, pero con el orden explícito: el nivel modula la
+    // resistencia, no reescribe el carácter ni abre lo que la ficha cierra.
+    // Se inyecta aquí (bloques tardíos del footer) y no en el prefijo del
+    // personaje: es un dato por conversación y el prefijo es lo cacheable.
+    const resistanceLine = AFFINITY_RESISTANCE_DIRECTIVES[affinityDifficulty] ?? null;
+    const intimacyBlockText =
+      intimacyDirective +
+      (resistanceLine ? `\n\n${resistanceLine}` : '') +
+      `\nEsto modula tu resistencia al contacto, no tu carácter: lo que la ficha fija sobre el contacto físico sigue mandando sobre lo que diga el nivel, y ningún nivel convierte una ficha cerrada en abierta.`;
+
     // El reglamento detallado solo entra cuando el turno lo justifica:
     //   · el jugador ha hecho algo físico/sexual (lo detecta el regex del engine), o
-    //   · hay vínculo suficiente para que el romance esté vivo (afinidad ≥ 60).
-    // Por debajo de eso, el núcleo ya dice lo único que aplica ("con < 60 no hay
+    //   · hay vínculo suficiente para que el romance esté vivo (afinidad ≥
+    //     ROMANCE_LIVE_THRESHOLD, hoy 45). El umbral NO depende de la dificultad
+    //     de afinidad: lo que varía por nivel es la resistencia al contacto no
+    //     consentido, no la temperatura emocional del vínculo. Hacerlo dependiente
+    //     multiplicaría los cruces y dejaría conversaciones nuevas sin regla.
+    // Por debajo de eso, el núcleo ya dice lo único que aplica ("con < 45 no hay
     // atracción, y no se verbaliza que sea pronto"): las tres páginas sobre
     // continuidad de escenas íntimas no pintan nada en una escena de taberna.
-    const romanceLive = affinitiesForBlock.some((a) => a.affinity >= 60);
+    // El umbral estaba en 60 y dejaba el reglamento fuera casi siempre: en una
+    // escena de romance la afinidad suele andar por debajo, así que la regla no
+    // llegaba a estar en la mesa justo cuando hacía falta. Con 45 el texto está
+    // presente desde que hay algo más que cordialidad.
+    const romanceLive = affinitiesForBlock.some((a) => a.affinity >= ROMANCE_LIVE_THRESHOLD);
     const needsIntimacyRules = intimacyContext || romanceLive;
 
     // La tabla editable es estable: cachearla con las fichas, no repetirla
     // junto a los valores dinámicos en cada prefill.
     if (affinitySystemPrompt?.trim()) systemParts.push(affinitySystemPrompt.trim());
     affinityBlock = affinityCoreDirective;
-    intimacyBlock = needsIntimacyRules ? intimacyDirective : null;
+    intimacyBlock = needsIntimacyRules ? intimacyBlockText : null;
 
     // Con el LLM rápido apagado, el principal debe emitir las etiquetas
     // [AFINIDAD:...]; va aparte, como último bloque, para máxima obediencia.
@@ -1494,7 +1558,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   }
 
   // 7b. Reglamento de romance/consentimiento — solo cuando el turno lo justifica
-  // (acción física detectada, o afinidad ≥ 60 con el romance ya vivo).
+  // (acción física detectada, o afinidad ≥ ROMANCE_LIVE_THRESHOLD con el romance vivo).
   if (intimacyBlock && needsSplit) {
     history.push({ role: 'system', content: intimacyBlock });
     footerCount++;

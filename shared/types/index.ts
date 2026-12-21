@@ -98,6 +98,57 @@ export const DICE_DIFFICULTY_LEVELS: ReadonlyArray<{
   { level: 3, label: 'Casi toda acción', hint: 'Casi cualquier cosa que intentes pasa por el dado.' },
 ];
 
+/**
+ * Cuánta resistencia opone el personaje al contacto físico NO consentido, POR
+ * CONVERSACIÓN (vive en `conversation.metadata.affinityDifficulty`).
+ *
+ * Es la perilla contraria a `DiceDifficulty`: aquí no se decide si algo se
+ * resuelve con un dado, sino cuánta holgura tiene la ficha a la hora de decir
+ * que no. Cada nivel lleva su PROPIA directiva (ver `AFFINITY_RESISTANCE_DIRECTIVES`,
+ * en context-builder): el
+ * texto dice directamente con qué afinidad se opone resistencia, así que no es
+ * un umbral de activación ni un multiplicador del número.
+ *
+ * Su alcance es acotado a propósito: suaviza o endurece la RESISTENCIA al
+ * contacto no consentido, no reescribe el carácter. Un nivel "Muy fácil" no
+ * convierte una ficha cerrada en abierta: lo que cambia es cuánto le cuesta al
+ * personaje ceder ese contacto, no qué es.
+ *
+ * Sin preferencia guardada se aplica `DEFAULT_AFFINITY_DIFFICULTY` (Normal),
+ * que es el comportamiento histórico del reglamento de intimidad.
+ */
+export type AffinityDifficulty = 0 | 1 | 2 | 3 | 4;
+
+/** Etiquetas de los niveles, para que UI y prompt no se desincronicen. */
+export const AFFINITY_DIFFICULTY_LEVELS: ReadonlyArray<{
+  level: AffinityDifficulty;
+  label: string;
+  hint: string;
+}> = [
+  { level: 0, label: 'Muy difícil', hint: 'Resistencia alta: el contacto no consentido choca con el carácter salvo que él ya lo pida.' },
+  { level: 1, label: 'Difícil',     hint: 'Resistencia notable: opone freno con frecuencia y lo hace notar antes de ceder.' },
+  { level: 2, label: 'Normal',      hint: 'Equilibrio por defecto: la afinidad y la ficha deciden, sin endurecer ni rebajar.' },
+  { level: 3, label: 'Fácil',       hint: 'Resistencia baja: suele dejar pasar el contacto y avisa solo cuando algo molesta de verdad.' },
+  { level: 4, label: 'Muy fácil',   hint: 'Resistencia mínima: recibe el contacto casi todo; el no se reserva para lo que cruza la ficha.' },
+];
+
+/** Nivel por defecto (Normal): conserva el comportamiento histórico del prompt. */
+export const DEFAULT_AFFINITY_DIFFICULTY: AffinityDifficulty = 2;
+
+/** Umbral de afinidad a partir del cual el romance está "vivo" y el reglamento
+ *  de intimidad entra sin necesidad de una acción física del jugador. Se
+ *  conserva fijo en 45: lo que varía por nivel es la resistencia del contacto
+ *  no consentido, no la temperatura emocional del vínculo. */
+export const ROMANCE_LIVE_THRESHOLD = 45;
+
+/** Nivel efectivo: sin preferencia guardada se usa el comportamiento histórico
+ *  (Normal, que es el reglamento de intimidad tal y como venía funcionando). */
+export function effectiveAffinityDifficulty(
+  saved: AffinityDifficulty | null | undefined,
+): AffinityDifficulty {
+  return saved === undefined || saved === null ? DEFAULT_AFFINITY_DIFFICULTY : saved;
+}
+
 /** Nivel efectivo: sin preferencia guardada se conserva el comportamiento
  *  histórico (tiradas puntuales solo en modo aventura). */
 export function effectiveDiceDifficulty(

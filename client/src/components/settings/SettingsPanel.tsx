@@ -330,9 +330,23 @@ export function SettingsPanel() {
                   </Section>
 
                   <Section title="Tono de respuesta">
+                    <div className="mb-3">
+                      <div className="flex items-center justify-between mb-1">
+                        <label htmlFor="generation-temperature-slider" className="text-sm font-medium">Temperatura</label>
+                        <span className="text-xs font-mono text-accent">{(draft.generationTemperature ?? 0.7).toFixed(2)}</span>
+                      </div>
+                      <input
+                        id="generation-temperature-slider"
+                        type="range" min={0} max={2} step={0.01}
+                        value={draft.generationTemperature ?? 0.7}
+                        onChange={(e) => update('generationTemperature', Number(e.target.value))}
+                        className="w-full accent-accent"
+                        aria-label="Temperatura"
+                      />
+                    </div>
                     <Input
                       type="number" min={0} max={2} step={0.01}
-                      label="Temperatura"
+                      label="Valor exacto"
                       value={draft.generationTemperature ?? 0.7}
                       onChange={(e) => {
                         const value = e.target.valueAsNumber;

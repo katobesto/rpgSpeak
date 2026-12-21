@@ -56,7 +56,7 @@ import {
   Dices,
 } from 'lucide-react';
 import { Avatar } from '../ui/Avatar.tsx';
-import type { Character, Story, Conversation, User, ConversationBackground, PartyState, PlayerSheet, DeathLoopState, DiceDifficulty } from '@rpgspeak/shared';
+import type { Character, Story, Conversation, User, ConversationBackground, PartyState, PlayerSheet, DeathLoopState, DiceDifficulty, AffinityDifficulty } from '@rpgspeak/shared';
 
 export function ChatWindow() {
   const {
@@ -269,6 +269,43 @@ export function ChatWindow() {
   const characters: Character[] = charIds.length > 0
     ? allCharacters.filter((c) => charIds.includes(c.id))
     : [];
+
+  // Refresco del nivel de afinidad de ESTA conversación después de guardarlo.
+  //
+  // Tres detalles no obvios (todos verificados en runtime, con `git stash` de por
+  // medio para descartar el resto del diff):
+  //  · `activeConversation` es una PROP de este componente, así que no se puede
+  //    refrescar desde dentro: hay que escribir el store y la caché de la lista
+  //    (`['conversations']`), que es de donde el padre saca la conversación activa.
+  //  · Las escrituras van IMPERATIVAS (valor nuevo, no updater funcional): con
+  //    updater la caché se reventaba y el panel se remontaba a mitad del cambio.
+  //  · Hacen falta TRES pasadas (inmediata, tras el render y tras un macrotask):
+  //    el render intermedio reescribe el valor viejo por encima y el <select>
+  //    se quedaba atrás en el segundo cambio consecutivo.
+  const patchAffinityDifficulty = useCallback((level: AffinityDifficulty) => {
+    const writeList = () => {
+      const list = qc.getQueryData<Conversation[]>(['conversations']);
+      if (!Array.isArray(list)) return;
+      qc.setQueryData(['conversations'], list.map((conv) =>
+        conv.id === convId
+          ? { ...conv, metadata: { ...(conv.metadata ?? {}), affinityDifficulty: level } }
+          : conv,
+      ));
+    };
+    const writeStore = () =>
+      useChatStore.setState((state) =>
+        state.activeConversation?.id === convId && state.activeConversation
+          ? { activeConversation: {
+              ...state.activeConversation,
+              metadata: { ...(state.activeConversation.metadata ?? {}), affinityDifficulty: level },
+            } }
+          : state,
+      );
+    const writeAll = () => { writeList(); writeStore(); };
+    writeAll();
+    setTimeout(writeAll, 0);
+    setTimeout(writeAll, 0);
+  }, [qc, convId]);
 
   const updateTitle = useMutation({
     mutationFn: (title: string) => conversationsApi.update(convId!, { title }),
@@ -649,6 +686,8 @@ export function ChatWindow() {
         currentCharacterIds={charIds}
         currentStoryIds={activeConversation.stories.map((s) => s.storyId)}
         characterLinks={activeConversation.characters}
+        affinityDifficulty={activeConversation.metadata?.affinityDifficulty as AffinityDifficulty | undefined}
+        onAffinityDifficultyChange={patchAffinityDifficulty}
         onUpdate={(cids, sids) => updateGroup.mutate({ characterIds: cids, storyIds: sids })}
       />
 
