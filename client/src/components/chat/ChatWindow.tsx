@@ -127,6 +127,11 @@ export function ChatWindow() {
   }
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  // Solo reseteamos el personaje activo al CAMBIAR de conversación. El objeto
+  // activeConversation se reemplaza en cada onDone (afinidad, ubicación…), y
+  // si el efecto dependía de él, el selector saltaba al primer personaje tras
+  // la segunda respuesta.
+  const lastSyncedConvIdRef = useRef<string | null | undefined>(undefined);
   // Narration prompt queued during onBattleEnd, fired once the modal is confirmed closed
   const [pendingNarration, setPendingNarration] = useState<string | null>(null);
 
@@ -191,12 +196,13 @@ export function ChatWindow() {
   }, [messages.length, fetchedMessages, setMessages]);
 
   useEffect(() => {
-    if (activeConversation) {
-      setActiveCharacterId(
-        activeConversation.activeCharacterId ?? activeConversation.characters[0]?.characterId ?? null
-      );
-      setTitleValue(activeConversation.title);
-    }
+    if (!activeConversation) return;
+    if (lastSyncedConvIdRef.current === activeConversation.id) return;
+    lastSyncedConvIdRef.current = activeConversation.id;
+    setActiveCharacterId(
+      activeConversation.activeCharacterId ?? activeConversation.characters[0]?.characterId ?? null
+    );
+    setTitleValue(activeConversation.title);
   }, [activeConversation]);
 
   // ── Auto-inicio de historia ────────────────────────────────────────────────
