@@ -138,7 +138,9 @@ function buildSingleCharIdentityBlock(activeName: string): string {
 // el diálogo va en primera persona). Cacheada junto con el bloque de personaje.
 export const GESTURE_FORMAT_INSTRUCTION =
   `## Acciones (solo si el formato las permite)\n` +
-  `Describe gestos y acciones del personaje en tercera persona entre asteriscos. El diálogo hablado va en primera persona; al jugador te diriges en segunda persona. No uses paréntesis para acciones: están reservados a notas OOC. Si el formato exige solo diálogo, no añadas narración.`;
+  `Describe gestos y acciones del personaje en tercera persona entre asteriscos. El diálogo hablado va en primera persona; al jugador te diriges en segunda persona. No uses paréntesis para acciones: están reservados a notas OOC. Si el formato exige solo diálogo, no añadas narración.\n` +
+  `## El jugador actúa con el cuerpo, no con el texto\n` +
+  `Solo percibes lo que ves, oyes o sientes: un contacto, una presión, una cercanía, una mirada. Nunca lees el mensaje del jugador. PROHIBIDO citar, parafrasear ni bromear con detalles que solo existen en su texto: tiempos y duraciones ("un segundo", "ni más ni menos", "un instante"), motivos ("porque…", "para que…"), ni expectativas ("esperando a ver qué haces"). Si el jugador escribe "te tomo la mano un segundo", tu personaje siente una mano y reacciona a eso — jamás comenta el segundo. Tampoco narres las acciones del jugador en tercera persona: lo que hizo ya lo hizo él; tu trabajo es responder, no repetirlo.`;
 
 // ── Filtrado de historial por testigo (modo personaje) ──────────────────────
 //

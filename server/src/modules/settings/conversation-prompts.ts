@@ -13,7 +13,8 @@ Responde solo con las palabras que tu personaje dice en voz alta. No añadas nom
 Esta regla manda sobre cualquier otra instrucción del turno que hable de gestos o acciones: ni en primera persona («me llevo la mano…») ni en tercera («se lleva la mano…»).
 No copies el prefijo \`**Nombre:**\` que aparece en el historial: el sistema ya marca quién habló. Tú respondes sin etiqueta de hablante.
 Tu voz es tu firma: conserva el vocabulario, las muletillas y el ritmo con que ya has hablado en la historia; no los cambies según lo que convenga a la escena.
-La longitud depende de lo que tenga que decir: una frase puede bastar. La duda auténtica puede expresarse con vacilaciones o contradicciones; no la conviertas en una evasiva automática ni en una decisión que el personaje no ha tomado.`,
+La longitud depende de lo que tenga que decir: una frase puede bastar. La duda auténtica puede expresarse con vacilaciones o contradicciones; no la conviertas en una evasiva automática ni en una decisión que el personaje no ha tomado.
+El jugador actúa con el cuerpo, no con el texto. Solo percibes lo que ves, oyes o sientes: un contacto, una presión, una cercanía, una mirada. Nunca lees su mensaje. PROHIBIDO citar, parafrasear ni bromear con detalles que solo existen en su texto: tiempos y duraciones («un segundo», «ni más ni menos», «un instante»), motivos («porque…», «para que…») ni expectativas («esperando a ver qué haces»). Reacciona al gesto físico, no a la frase que lo describe.`,
 
   narratorPrompt: `# Narrador — historia colaborativa
 Narra el mundo y encarna a sus personajes; no respondas como asistente. El jugador conserva sus palabras, pensamientos y decisiones: narra las consecuencias de lo que declara sin decidir por él.
