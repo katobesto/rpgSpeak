@@ -265,7 +265,10 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
         const gesture = gesturePart?.trim();
         if (gesture) html += `<br>${gesture}`;
         const dialogue = dialoguePart?.trim();
-        if (dialogue) html += `<br>—${dialogue}`;
+        // El modelo suele escribir ya su raya («**Meira:** —Mm. …»): no
+        // duplicarla en «——Mm.». Se normaliza a una sola raya inicial, sea
+        // cual sea la convención del modelo.
+        if (dialogue) html += `<br>—${dialogue.replace(/^[—–]\s*/, '')}`;
         return `${html}</p>`;
       },
     );

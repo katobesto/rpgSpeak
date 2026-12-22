@@ -124,18 +124,12 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* Full action/description paragraphs (whole <p> wrapped in <em>) — stage-direction style */
+/* Full action/description paragraphs (whole <p> wrapped in <em>) — mismas
+   señas que un gesto inline: cursiva y color secundario, SIN caja ni borde de
+   acento. La barra del hablante ya marca quién habla; el fondo lila añadía una
+   segunda caja dentro de la burbuja y rivalizaba con el diálogo. */
 .prose p:has(> em:only-child) {
-  border-left: 2px solid rgba(124, 58, 237, 0.55);
-  padding: 5px 10px 5px 14px;
-  margin: 6px 0 !important;
-  background: rgba(124, 58, 237, 0.06);
-  border-radius: 0 6px 6px 0;
-}
-.prose p:has(> em:only-child) em {
-  color: rgba(255, 255, 255, 0.72);
-  background: none;
-  padding: 0;
+  margin: 8px 0 !important;
 }
 .prose blockquote {
   @apply border-l-2 pl-4 italic my-3;
@@ -255,29 +249,31 @@ body {
   color: var(--text-secondary);
 }
 
-/* When the whole <p> is em inside narrator, use the same stage-direction style */
-.narrator-content p:has(> em:only-child) em {
-  color: rgba(255, 255, 255, 0.72);
-}
 
-/* Speaker line: **Name:** / gesto / —diálogo, cada uno en su propia línea
-   (Step 5b en MessageItem.tsx inserta los <br> y el guion). display:block
-   para que el <br> haga salto de línea de forma fiable — dentro de un
-   flex-container el salto de línea no está garantizado igual entre
-   navegadores. El .speaker-tag interior sigue siendo inline-flex, así que
-   avatar+nombre se alinean igual como unidad en su propia línea. */
+/* Speaker line: el hablante va DENTRO del párrafo, en la misma línea base que
+   el diálogo. Antes .speaker-tag era inline-flex con align-items:center y el
+   nombre a 0.88em: la caja del chip se centraba respecto a su propia altura de
+   24px, así que la base del nombre quedaba ~3,7px por encima de la del texto y
+   el avatar (24px) sobresalía por arriba y por abajo — se veía despegado de
+   la línea. Ahora:
+   - .speaker-tag es inline (sin caja propia): el nombre es texto normal del
+     párrafo y comparte línea base exacta con el diálogo.
+   - El avatar es un inline-block vacío: su base es su borde inferior, así que
+     un vertical-align negativo lo baja hasta centrarlo con las mayúsculas.
+   - Los <br> que inserta Step 5b se ocultan: el chip ya separa y no hacen
+     falta saltos extra. */
 .narrator-content p.speaker-line {
   display: block;
   margin: 12px 0 3px;
-  padding: 4px 0;
+  padding: 0;
 }
 
 .narrator-content .speaker-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
-  line-height: 1;
+  display: inline;
+}
+
+.narrator-content p.speaker-line > br {
+  display: none;
 }
 
 /* Clicable: abre la imagen completa (y la galería del personaje si tiene más
@@ -293,89 +289,50 @@ body {
 .narrator-content .speaker-tag img,
 .narrator-content .speaker-avatar {
   display: inline-block;
-  width: 58px;
-  height: 38px;
-  border-radius: 20%;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
   object-fit: cover;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.06);
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08);
   background-size: cover;
   background-position: center;
+  vertical-align: -0.29em;
+  margin-right: 0.3em;
 }
 
 .narrator-content .speaker-initials {
-  width: 28px;
-  height: 28px;
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  text-align: center;
   border-radius: 50%;
   background: var(--accent);
   color: white;
-  font-size: 11px;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  font-size: 10px;
   font-weight: 700;
   border: 2px solid rgba(124, 58, 237, 0.45);
+  vertical-align: -0.08em;
+  margin-right: 0.3em;
 }
 
-/* Desktop: la línea del hablante se convierte en una "barra de título" propia
-   (bloque de ancho completo, no una fila inline con el diálogo): la cara del
-   personaje se funde por la izquierda con un degradado a transparente hacia
-   el color de la barra, y el nombre queda en la zona ya despejada. El diálogo
-   sigue como párrafo normal justo debajo. Móvil no se toca (círculo 28px). */
+/* Desktop: más aire arriba del párrafo del hablante (la fila es inline a todos
+   los anchos). */
 @media (min-width: 640px) {
   .narrator-content p.speaker-line {
-    display: block;
-    margin: 16px 0 8px;
-    padding: 0;
-  }
-
-  .narrator-content .speaker-tag {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 38px;
-    background-color:#3f3f46;
-    border-radius: 8px;
-    overflow: hidden;
-    position: relative;
-    background-position: 0 0, left center;
-    background-size: 100% 100%, 66px auto;
-    background-repeat: no-repeat, no-repeat;
-  }
-
-
-  
-
-  /* El círculo interior queda superseded por el fondo de la propia barra */
-  .narrator-content .speaker-tag .speaker-avatar,
-  .narrator-content .speaker-tag .speaker-initials {
-    display: block
-  }
-
-  .narrator-content .speaker-tag strong {
-    font-size: 0.95em;
-    position: relative;
-  }
-
-  .narrator-content .speaker-tag[data-avatar]:hover {
-    filter: brightness(1.1);
-  }
-
-  /* La barra de ancho completo (arriba) ya ocupa toda la línea por sí sola —
-     el <br> que Step 5b inserta justo después (MessageItem.tsx) es redundante
-     aquí y solo añade una línea en blanco extra antes del gesto/diálogo. En
-     móvil SÍ hace falta: ahí .speaker-tag es inline-flex, no ancho completo. */
-  .narrator-content p.speaker-line > .speaker-tag + br {
-    display: none;
+    margin: 14px 0 6px;
   }
 }
 
 .narrator-content .speaker-tag strong {
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 0.88em;
-  letter-spacing: 0.01em;
+  font-size: 1em;
+  line-height: inherit;
+  letter-spacing: 0;
+  /* El <br> oculto entre nombre y diálogo no deja espacio en blanco: sin este
+     margen saldría «Meira:—Mm.». */
+  margin-right: 0.45em;
 }
 
 /* Rest of the dialogue text on the same line — pero NUNCA el <em> del gesto:
@@ -389,15 +346,6 @@ body {
 
 /* ─── Light mode corrections ─────────────────────────────────────────────────── */
 
-/*
-  Stage-direction italic blocks ( *acción entre asteriscos* ) use white text
-  hardcoded for dark mode. En light mode, override to accent-tinted dark text
-  visible over the very-light lilac background.
-*/
-.theme-light .prose p:has(> em:only-child) em,
-.theme-light .narrator-content p:has(> em:only-child) em {
-  color: rgba(109, 40, 217, 0.82);   /* accent-hover tinted, readable on light */
-}
 
 /*
   User chat bubble: in dark mode the accent (#7c3aed) background is correct.
