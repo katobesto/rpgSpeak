@@ -3,45 +3,188 @@ import { z } from 'zod';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { TtsVoice } from '@rpgspeak/shared';
 
-// ─── Voice catalog (Microsoft Edge TTS neural voices) ────────────────────────
+// ─── Catálogo de voces ────────────────────────────────────────────────────────
+//
+// El catálogo es DINÁMICO: se consulta la lista de voces que Microsoft expone en
+// el Read Aloud API (speech.platform.bing.com) y se filtra a español. Antes se
+// servía una lista fija y resultó que varias de sus voces (Irene, Triana, Abril,
+// Estrella, Laia, Vera, Saúl, Candela y las «MultilingualNeural») YA NO existen
+// en el endpoint — Microsoft las retiró — y el servidor respondía al WebSocket
+// cerrando el stream sin audio («no turn.end received»). El cliente mostraba
+// «sin ejemplo» en esas tarjetas: eran voces muertas.
 
-interface VoiceMeta {
+/** Locales de español que se consideran «españoles/latinos» para este catálogo. */
+const SPANISH_LOCALES = new Set([
+  'es-AR', 'es-BO', 'es-CL', 'es-CO', 'es-CR', 'es-CU', 'es-DO', 'es-EC', 'es-SV',
+  'es-GQ', 'es-GT', 'es-HN', 'es-MX', 'es-NI', 'es-PA', 'es-PY', 'es-PE', 'es-PR',
+  'es-ES', 'es-US', 'es-UY', 'es-VE',
+]);
+
+/** Nombre legible del país/territorio a partir del locale. */
+const LOCALE_REGION: Record<string, string> = {
+  'es-AR': 'argentino', 'es-BO': 'boliviano', 'es-CL': 'chileno', 'es-CO': 'colombiano',
+  'es-CR': 'costarricense', 'es-CU': 'cubano', 'es-DO': 'dominicano', 'es-EC': 'ecuatoriano',
+  'es-SV': 'salvadoreño', 'es-GQ': 'ecuatoguineano', 'es-GT': 'guatemalteco',
+  'es-HN': 'hondureño', 'es-MX': 'mexicano', 'es-NI': 'nicaragüense', 'es-PA': 'panameño',
+  'es-PY': 'paraguayo', 'es-PE': 'peruano', 'es-PR': 'puertorriqueño', 'es-ES': 'español',
+  'es-US': 'americano (EE. UU.)', 'es-UY': 'uruguayo', 'es-VE': 'venezolano',
+};
+
+interface EdgeVoice {
+  ShortName: string;
+  Locale: string;
+  Gender: string;
+  FriendlyName: string;
+  Status?: string;
+}
+
+/**
+ * Ids estables y legibles para las voces que el proyecto ya usaba, de modo que
+ * una preferencia guardada (`ttsSettings.defaultVoiceId`) no se quede huérfana
+ * cuando el catálogo pasa a ser dinámico. Las voces nuevas caen al id generado
+ * a partir del ShortName.
+ */
+const LEGACY_VOICE_IDS: Record<string, string> = {
+  'es-ES-ElviraNeural': 'edge_elvira',
+  'es-ES-IreneNeural': 'edge_irene',
+  'es-ES-TrianaNeural': 'edge_triana',
+  'es-ES-AbrilNeural': 'edge_abril',
+  'es-ES-EstrellaNeural': 'edge_estrella',
+  'es-ES-LaiaNeural': 'edge_laia',
+  'es-ES-VeraNeural': 'edge_vera',
+  'es-ES-XimenaNeural': 'edge_ximena',
+  'es-ES-ArabellaNeural': 'edge_arabella',
+  'es-ES-IsidoraNeural': 'edge_isidora',
+  'es-ES-AlvaroNeural': 'edge_alvaro',
+  'es-ES-SaulNeural': 'edge_saul',
+  'es-MX-DaliaNeural': 'edge_dalia',
+  'es-MX-CandelaNeural': 'edge_candela',
+  'es-MX-JorgeNeural': 'edge_jorge_mx',
+  'es-AR-ElenaNeural': 'edge_elena_ar',
+  'es-AR-TomasNeural': 'edge_tomas_ar',
+  'es-CO-SalomeNeural': 'edge_salome',
+  'es-CO-GonzaloNeural': 'edge_gonzalo',
+  'es-US-PalomaNeural': 'edge_paloma',
+};
+
+/** Id estable a partir del ShortName: conserva los ids legacy y genera el resto. */
+function voiceIdFor(shortName: string): string {
+  const legacy = LEGACY_VOICE_IDS[shortName];
+  if (legacy) return legacy;
+  const bare = shortName.replace(/Neural$/, '');
+  const parts = bare.split('-');
+  const name = parts.length > 2 ? parts[2] : parts[1] ?? parts[0];
+  return 'edge_' + name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_');
+}
+
+/** Nombres sin acento que conviene reescribir con tilde al presentarlos. */
+const NAME_ACCENTS: Record<string, string> = {
+  Salome: 'Salomé', Tomas: 'Tomás', Saul: 'Saúl', Maria: 'María', Jesus: 'Jesús',
+};
+
+/** Nombre presentable sin el prefijo de locale: «es-ES-ElviraNeural» → «Elvira». */
+function voiceNameFor(shortName: string): string {
+  const bare = shortName.replace(/Neural$/, '');
+  const parts = bare.split('-');
+  const name = parts.length > 2 ? parts[2] : parts[1] ?? parts[0];
+  return NAME_ACCENTS[name] ?? name;
+}
+
+function describeVoice(voice: EdgeVoice, multilingual: boolean): string {
+  const gender = voice.Gender === 'Male' ? 'masculina' : 'femenina';
+  const region = LOCALE_REGION[voice.Locale] ?? voice.Locale;
+  return multilingual
+    ? `Voz neural ${gender} multilingüe, acento ${region} (Microsoft)`
+    : `Voz neural ${gender}, acento ${region} (Microsoft)`;
+}
+
+// ─── Catálogo en memoria (TTL) ───────────────────────────────────────────────
+
+interface CatalogEntry {
   id: string;
   name: string;
   gender: 'male' | 'female';
   description: string;
-  edgeVoiceId: string;
+  type: 'cloud';
+  available: boolean;
+  locale: string;
+  shortName: string;
 }
 
-const VOICE_CATALOG: VoiceMeta[] = [
-  // ── España ──────────────────────────────────────────────────────────────────
-  { id: 'edge_elvira',   name: 'Elvira',   gender: 'female', edgeVoiceId: 'es-ES-ElviraNeural',                  description: 'Voz neural femenina, acento español (Microsoft)' },
-  { id: 'edge_irene',    name: 'Irene',    gender: 'female', edgeVoiceId: 'es-ES-IreneNeural',                   description: 'Voz neural femenina cálida, acento español (Microsoft)' },
-  { id: 'edge_triana',   name: 'Triana',   gender: 'female', edgeVoiceId: 'es-ES-TrianaNeural',                  description: 'Voz neural femenina expresiva, acento español (Microsoft)' },
-  { id: 'edge_abril',    name: 'Abril',    gender: 'female', edgeVoiceId: 'es-ES-AbrilNeural',                   description: 'Voz neural femenina amigable, acento español (Microsoft)' },
-  { id: 'edge_estrella', name: 'Estrella', gender: 'female', edgeVoiceId: 'es-ES-EstrellaNeural',                description: 'Voz neural femenina positiva, acento español (Microsoft)' },
-  { id: 'edge_laia',     name: 'Laia',     gender: 'female', edgeVoiceId: 'es-ES-LaiaNeural',                    description: 'Voz neural femenina cálida, acento español (Microsoft)' },
-  { id: 'edge_vera',     name: 'Vera',     gender: 'female', edgeVoiceId: 'es-ES-VeraNeural',                    description: 'Voz neural femenina clara, acento español (Microsoft)' },
-  { id: 'edge_ximena',   name: 'Ximena',   gender: 'female', edgeVoiceId: 'es-ES-XimenaMultilingualNeural',      description: 'Voz neural femenina multilingüe, acento español (Microsoft)' },
-  { id: 'edge_arabella', name: 'Arabella', gender: 'female', edgeVoiceId: 'es-ES-ArabellaMultilingualNeural',    description: 'Voz neural femenina multilingüe expresiva, acento español (Microsoft)' },
-  { id: 'edge_isidora',  name: 'Isidora',  gender: 'female', edgeVoiceId: 'es-ES-IsidoraMultilingualNeural',     description: 'Voz neural femenina multilingüe serena, acento español (Microsoft)' },
-  { id: 'edge_alvaro',   name: 'Álvaro',   gender: 'male',   edgeVoiceId: 'es-ES-AlvaroNeural',                  description: 'Voz neural masculina, acento español (Microsoft)' },
-  { id: 'edge_saul',     name: 'Saúl',     gender: 'male',   edgeVoiceId: 'es-ES-SaulNeural',                    description: 'Voz neural masculina natural, acento español (Microsoft)' },
-  // ── México ──────────────────────────────────────────────────────────────────
-  { id: 'edge_dalia',     name: 'Dalia',   gender: 'female', edgeVoiceId: 'es-MX-DaliaNeural',   description: 'Voz neural femenina, acento mexicano (Microsoft)' },
-  { id: 'edge_candela',   name: 'Candela', gender: 'female', edgeVoiceId: 'es-MX-CandelaNeural', description: 'Voz neural femenina expresiva, acento mexicano (Microsoft)' },
-  { id: 'edge_jorge_mx',  name: 'Jorge',   gender: 'male',   edgeVoiceId: 'es-MX-JorgeNeural',   description: 'Voz neural masculina, acento mexicano (Microsoft)' },
-  // ── Argentina ───────────────────────────────────────────────────────────────
-  { id: 'edge_elena_ar', name: 'Elena AR', gender: 'female', edgeVoiceId: 'es-AR-ElenaNeural',  description: 'Voz neural femenina, acento argentino (Microsoft)' },
-  { id: 'edge_tomas_ar', name: 'Tomás AR', gender: 'male',   edgeVoiceId: 'es-AR-TomasNeural',  description: 'Voz neural masculina, acento argentino (Microsoft)' },
-  // ── Colombia ────────────────────────────────────────────────────────────────
-  { id: 'edge_salome',   name: 'Salomé',   gender: 'female', edgeVoiceId: 'es-CO-SalomeNeural',   description: 'Voz neural femenina, acento colombiano (Microsoft)' },
-  { id: 'edge_gonzalo',  name: 'Gonzalo',  gender: 'male',   edgeVoiceId: 'es-CO-GonzaloNeural',  description: 'Voz neural masculina, acento colombiano (Microsoft)' },
-  // ── Español americano (US) ──────────────────────────────────────────────────
-  { id: 'edge_paloma',   name: 'Paloma',   gender: 'female', edgeVoiceId: 'es-US-PalomaNeural',   description: 'Voz neural femenina neutra, español americano (Microsoft)' },
-];
+const CATALOG_TTL_MS = 6 * 60 * 60 * 1000; // 6 h: la lista de Microsoft cambia muy de vez en cuando
+let catalogCache: { at: number; entries: CatalogEntry[] } | null = null;
 
-const VOICE_MAP = new Map(VOICE_CATALOG.map((v) => [v.id, v]));
+/**
+ * Lista las voces en español disponibles de verdad en el Read Aloud API.
+ * Solo voces «Neural» con Status GA/Preview: las voces estándar antiguas no
+ * están en este endpoint y el WebSocket las rechaza sin audio.
+ */
+async function loadSpanishVoiceCatalog(): Promise<CatalogEntry[]> {
+  const tts = new MsEdgeTTS();
+  const raw = (await tts.getVoices()) as EdgeVoice[];
+  const entries: CatalogEntry[] = [];
+  const seen = new Set<string>();
+  for (const v of raw) {
+    if (!v?.ShortName || !/^es-/.test(v.ShortName)) continue;
+    if (!/Neural$/.test(v.ShortName)) continue;
+    if (v.Status && v.Status !== 'GA' && v.Status !== 'Preview') continue;
+    const locale = v.Locale || v.ShortName.split('-').slice(0, 2).join('-');
+    if (!SPANISH_LOCALES.has(locale)) continue;
+    const id = voiceIdFor(v.ShortName);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    entries.push({
+      id,
+      name: voiceNameFor(v.ShortName),
+      gender: v.Gender === 'Male' ? 'male' : 'female',
+      description: describeVoice(v, /Multilingual/.test(v.ShortName)),
+      type: 'cloud',
+      available: true,
+      locale,
+      shortName: v.ShortName,
+    });
+  }
+  // Estables primero: España y México; luego el resto por locale y nombre.
+  const order = (e: CatalogEntry) => (e.locale === 'es-ES' ? 0 : e.locale === 'es-MX' ? 1 : 2);
+  entries.sort((a, b) => order(a) - order(b) || a.locale.localeCompare(b.locale) || a.name.localeCompare(b.name));
+  return entries;
+}
+
+/** Respaldo mínimo (voces verificadas que funcionan) para el caso sin red y sin copia previa. */
+const FALLBACK_ENTRIES: CatalogEntry[] = [
+  'es-ES-ElviraNeural', 'es-ES-AlvaroNeural', 'es-MX-DaliaNeural', 'es-MX-JorgeNeural',
+  'es-AR-ElenaNeural', 'es-AR-TomasNeural', 'es-CO-SalomeNeural', 'es-CO-GonzaloNeural',
+  'es-US-PalomaNeural',
+].map((shortName) => {
+  const locale = shortName.split('-').slice(0, 2).join('-');
+  return {
+    id: voiceIdFor(shortName),
+    name: voiceNameFor(shortName),
+    gender: /Alvaro|Jorge|Tomas|Gonzalo/.test(shortName) ? ('male' as const) : ('female' as const),
+    description: `Voz neural, acento ${LOCALE_REGION[locale] ?? 'español'} (Microsoft)`,
+    type: 'cloud' as const,
+    available: true,
+    locale,
+    shortName,
+  };
+});
+
+/** Catálogo vivo; si la consulta falla y hay copia previa, la reutiliza. */
+async function getVoiceCatalog(app: { log: { warn: (msg: string, ...args: unknown[]) => void } }): Promise<CatalogEntry[]> {
+  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.entries;
+  try {
+    const entries = await loadSpanishVoiceCatalog();
+    if (entries.length > 0) {
+      catalogCache = { at: Date.now(), entries };
+      return entries;
+    }
+    app.log.warn('[tts] el catálogo de voces devolvió 0 voces en español; se mantiene la copia previa');
+  } catch (err) {
+    app.log.warn('[tts] no se pudo consultar el catálogo de voces de Edge: %s', err instanceof Error ? err.message : String(err));
+  }
+  if (catalogCache) return catalogCache.entries;
+  return FALLBACK_ENTRIES;
+}
 
 // ─── Text preprocessing ───────────────────────────────────────────────────────
 
@@ -96,15 +239,18 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ online: true, modelLoaded: true, modelLoading: false, device: 'cloud' });
   });
 
-  // GET /api/tts/voices
+  // GET /api/tts/voices — catálogo dinámico de voces en español disponibles
   app.get('/voices', async (_req, reply) => {
-    const voices: (TtsVoice & { available: boolean })[] = VOICE_CATALOG.map((v) => ({
+    const entries = await getVoiceCatalog(app);
+    const voices: (TtsVoice & { available: boolean })[] = entries.map((v) => ({
       id: v.id,
       name: v.name,
       gender: v.gender,
       description: v.description,
       type: 'cloud' as const,
       available: true,
+      locale: v.locale,
+      shortName: v.shortName,
     }));
     return reply.send({ success: true, data: voices });
   });
@@ -123,7 +269,8 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const { text, voiceId, speed } = parsed.data;
-    const voice = VOICE_MAP.get(voiceId);
+    const entries = await getVoiceCatalog(app);
+    const voice = entries.find((v) => v.id === voiceId);
     if (!voice) {
       return reply.status(404).send({ success: false, error: `Voz '${voiceId}' no encontrada` });
     }
@@ -134,7 +281,7 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
     }
 
     try {
-      const audio = await synthesize(voice.edgeVoiceId, clean, speed);
+      const audio = await synthesize(voice.shortName, clean, speed);
       return reply
         .header('Content-Type', 'audio/mpeg')
         .header('Content-Length', String(audio.length))

@@ -679,6 +679,10 @@ export interface TtsVoice {
   type: 'cloud' | 'local';
   /** Populated by API — whether the voice is ready to use */
   available?: boolean;
+  /** Región del acento (p. ej. «es-ES», «es-MX»); lo informa el catálogo dinámico */
+  locale?: string;
+  /** Nombre de la voz en el catálogo de Microsoft Edge (p. ej. «es-ES-ElviraNeural») */
+  shortName?: string;
 }
 
 // ─── Settings Types ───────────────────────────────────────────────────────────

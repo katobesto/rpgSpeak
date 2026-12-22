@@ -1112,28 +1112,19 @@ export function SettingsPanel() {
 
 // ─── Voice / TTS section ─────────────────────────────────────────────────────
 
-// Static catalog — Edge TTS fallback when API is unavailable
+// Respaldo cuando la API de voces no responde: solo voces verificadas que
+// siguen existiendo en el Read Aloud API de Microsoft (el catálogo completo es
+// dinámico y lo sirve el servidor; las voces retiradas ya no se listan).
 const STATIC_CATALOG: Omit<TtsVoice, 'available'>[] = [
-  { id: 'edge_elvira',   name: 'Elvira',   gender: 'female', type: 'cloud', description: 'Voz neural femenina, acento español (Microsoft)' },
-  { id: 'edge_irene',    name: 'Irene',    gender: 'female', type: 'cloud', description: 'Voz neural femenina cálida, acento español (Microsoft)' },
-  { id: 'edge_triana',   name: 'Triana',   gender: 'female', type: 'cloud', description: 'Voz neural femenina expresiva, acento español (Microsoft)' },
-  { id: 'edge_abril',    name: 'Abril',    gender: 'female', type: 'cloud', description: 'Voz neural femenina amigable, acento español (Microsoft)' },
-  { id: 'edge_estrella', name: 'Estrella', gender: 'female', type: 'cloud', description: 'Voz neural femenina positiva, acento español (Microsoft)' },
-  { id: 'edge_laia',     name: 'Laia',     gender: 'female', type: 'cloud', description: 'Voz neural femenina cálida, acento español (Microsoft)' },
-  { id: 'edge_vera',     name: 'Vera',     gender: 'female', type: 'cloud', description: 'Voz neural femenina clara, acento español (Microsoft)' },
-  { id: 'edge_ximena',   name: 'Ximena',   gender: 'female', type: 'cloud', description: 'Voz neural femenina multilingüe, acento español (Microsoft)' },
-  { id: 'edge_arabella', name: 'Arabella', gender: 'female', type: 'cloud', description: 'Voz neural femenina multilingüe expresiva, acento español (Microsoft)' },
-  { id: 'edge_isidora',  name: 'Isidora',  gender: 'female', type: 'cloud', description: 'Voz neural femenina multilingüe serena, acento español (Microsoft)' },
-  { id: 'edge_dalia',    name: 'Dalia',    gender: 'female', type: 'cloud', description: 'Voz neural femenina, acento mexicano (Microsoft)' },
-  { id: 'edge_candela',  name: 'Candela',  gender: 'female', type: 'cloud', description: 'Voz neural femenina expresiva, acento mexicano (Microsoft)' },
-  { id: 'edge_elena_ar', name: 'Elena AR', gender: 'female', type: 'cloud', description: 'Voz neural femenina, acento argentino (Microsoft)' },
-  { id: 'edge_salome',   name: 'Salomé',   gender: 'female', type: 'cloud', description: 'Voz neural femenina, acento colombiano (Microsoft)' },
-  { id: 'edge_paloma',   name: 'Paloma',   gender: 'female', type: 'cloud', description: 'Voz neural femenina neutra, español americano (Microsoft)' },
-  { id: 'edge_alvaro',   name: 'Álvaro',   gender: 'male',   type: 'cloud', description: 'Voz neural masculina, acento español (Microsoft)' },
-  { id: 'edge_saul',     name: 'Saúl',     gender: 'male',   type: 'cloud', description: 'Voz neural masculina natural, acento español (Microsoft)' },
-  { id: 'edge_jorge_mx', name: 'Jorge',    gender: 'male',   type: 'cloud', description: 'Voz neural masculina, acento mexicano (Microsoft)' },
-  { id: 'edge_tomas_ar', name: 'Tomás AR', gender: 'male',   type: 'cloud', description: 'Voz neural masculina, acento argentino (Microsoft)' },
-  { id: 'edge_gonzalo',  name: 'Gonzalo',  gender: 'male',   type: 'cloud', description: 'Voz neural masculina, acento colombiano (Microsoft)' },
+  { id: 'edge_elvira',    name: 'Elvira',   gender: 'female', type: 'cloud', locale: 'es-ES', description: 'Voz neural femenina, acento español (Microsoft)' },
+  { id: 'edge_alvaro',    name: 'Alvaro',   gender: 'male',   type: 'cloud', locale: 'es-ES', description: 'Voz neural masculina, acento español (Microsoft)' },
+  { id: 'edge_dalia',     name: 'Dalia',    gender: 'female', type: 'cloud', locale: 'es-MX', description: 'Voz neural femenina, acento mexicano (Microsoft)' },
+  { id: 'edge_jorge_mx',  name: 'Jorge',    gender: 'male',   type: 'cloud', locale: 'es-MX', description: 'Voz neural masculina, acento mexicano (Microsoft)' },
+  { id: 'edge_elena_ar',  name: 'Elena',    gender: 'female', type: 'cloud', locale: 'es-AR', description: 'Voz neural femenina, acento argentino (Microsoft)' },
+  { id: 'edge_tomas_ar',  name: 'Tomás',    gender: 'male',   type: 'cloud', locale: 'es-AR', description: 'Voz neural masculina, acento argentino (Microsoft)' },
+  { id: 'edge_salome',    name: 'Salomé',   gender: 'female', type: 'cloud', locale: 'es-CO', description: 'Voz neural femenina, acento colombiano (Microsoft)' },
+  { id: 'edge_gonzalo',   name: 'Gonzalo',  gender: 'male',   type: 'cloud', locale: 'es-CO', description: 'Voz neural masculina, acento colombiano (Microsoft)' },
+  { id: 'edge_paloma',    name: 'Paloma',   gender: 'female', type: 'cloud', locale: 'es-US', description: 'Voz neural femenina neutra, español americano (Microsoft)' },
 ];
 
 const PREVIEW_TEXT = 'El viento susurraba entre las ruinas del castillo mientras la aventura comenzaba a desplegarse ante ti.';
@@ -1158,9 +1149,9 @@ function VoiceSection({
   function setTts(partial: Partial<TtsSettings>) { onUpdate({ ...tts, ...partial }); }
 
 
-  // Voices
+  // Voices — el catálogo lo sirve el servidor (dinámico, voces realmente disponibles)
   const qc = useQueryClient();
-  const { data: liveVoices, refetch: refetchVoices } = useQuery({
+  const { data: liveVoices, refetch: refetchVoices, isLoading: voicesLoading } = useQuery({
     queryKey: ['tts-voices'],
     queryFn: ttsApi.voices,
     retry: false,
@@ -1171,6 +1162,18 @@ function VoiceSection({
     : STATIC_CATALOG.map((v) => ({ ...v, available: true }));
   const females = voices.filter((v) => v.gender === 'female');
   const males   = voices.filter((v) => v.gender === 'male');
+  // Voces agrupadas por acento: el catálogo dinámico trae ~45 voces de 22 países
+  // y una sola rejilla plana sería ilegible.
+  const byRegion = (list: TtsVoice[]) => {
+    const groups = new Map<string, TtsVoice[]>();
+    for (const v of list) {
+      const key = v.locale ?? 'otro';
+      const arr = groups.get(key) ?? [];
+      arr.push(v);
+      groups.set(key, arr);
+    }
+    return [...groups.entries()].sort((a, b) => (a[0] === 'es-ES' ? -1 : b[0] === 'es-ES' ? 1 : a[0].localeCompare(b[0])));
+  };
 
   // Download
   const [downloading, setDownloading] = React.useState<string | null>(null);
@@ -1292,20 +1295,27 @@ function VoiceSection({
         onChange={(r) => setTts({ replacements: r })} />
 
       {/* ── Voice selection ──────────────────────────────────────────────────── */}
-      <Section title="Voces femeninas">
-        <VoiceGrid voices={females} selectedId={tts.defaultVoiceId}
-          onSelect={(id) => setTts({ defaultVoiceId: id })}
-          downloading={downloading} downloadError={downloadError} onDownload={download}
-          previewing={previewing} previewLoading={previewLoading}
-          onPreview={(id) => togglePreview(id, tts.speed, tts.temperature)} />
-      </Section>
-      <Section title="Voces masculinas">
-        <VoiceGrid voices={males} selectedId={tts.defaultVoiceId}
-          onSelect={(id) => setTts({ defaultVoiceId: id })}
-          downloading={downloading} downloadError={downloadError} onDownload={download}
-          previewing={previewing} previewLoading={previewLoading}
-          onPreview={(id) => togglePreview(id, tts.speed, tts.temperature)} />
-      </Section>
+      {voicesLoading && (
+        <div className="flex items-center gap-2 text-xs text-text-muted px-1">
+          <Loader size={11} className="animate-spin" /> Cargando voces disponibles…
+        </div>
+      )}
+      <VoiceGroupsSection
+        title="Voces femeninas"
+        groups={byRegion(females)}
+        selectedId={tts.defaultVoiceId}
+        onSelect={(id) => setTts({ defaultVoiceId: id })}
+        downloading={downloading} downloadError={downloadError} onDownload={download}
+        previewing={previewing} previewLoading={previewLoading}
+        onPreview={(id) => togglePreview(id, tts.speed, tts.temperature)} />
+      <VoiceGroupsSection
+        title="Voces masculinas"
+        groups={byRegion(males)}
+        selectedId={tts.defaultVoiceId}
+        onSelect={(id) => setTts({ defaultVoiceId: id })}
+        downloading={downloading} downloadError={downloadError} onDownload={download}
+        previewing={previewing} previewLoading={previewLoading}
+        onPreview={(id) => togglePreview(id, tts.speed, tts.temperature)} />
 
       {/* ── Banco de pruebas ─────────────────────────────────────────────────── */}
       <VoiceTestBench voices={voices} speed={tts.speed} temperature={tts.temperature} />
@@ -1600,6 +1610,61 @@ function SliderRow({
     </div>
   );
 }
+
+/** Rejilla de voces agrupada por acento (país): el catálogo dinámico trae ~45 voces. */
+function VoiceGroupsSection({
+  title, groups, selectedId, onSelect,
+  downloading, downloadError, onDownload,
+  previewing, previewLoading, onPreview,
+}: {
+  title: string;
+  groups: [string, TtsVoice[]][];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  downloading: string | null;
+  downloadError: string | null;
+  onDownload: (id: string) => void;
+  previewing: string | null;
+  previewLoading: string | null;
+  onPreview: (id: string) => void;
+}) {
+  return (
+    <Section title={title}>
+      <div className="space-y-4">
+        {groups.map(([locale, list]) => (
+          <div key={locale} className="space-y-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted/80">
+              {REGION_LABEL[locale] ?? locale} · {list.length}
+            </p>
+            <VoiceGrid
+              voices={list}
+              selectedId={selectedId}
+              onSelect={onSelect}
+              downloading={downloading}
+              downloadError={downloadError}
+              onDownload={onDownload}
+              previewing={previewing}
+              previewLoading={previewLoading}
+              onPreview={onPreview}
+            />
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/** Etiqueta legible del acento a partir del locale. */
+const REGION_LABEL: Record<string, string> = {
+  'es-ES': 'Español (España)', 'es-MX': 'Español (México)', 'es-US': 'Español (EE. UU.)',
+  'es-AR': 'Español (Argentina)', 'es-BO': 'Español (Bolivia)', 'es-CL': 'Español (Chile)',
+  'es-CO': 'Español (Colombia)', 'es-CR': 'Español (Costa Rica)', 'es-CU': 'Español (Cuba)',
+  'es-DO': 'Español (Rep. Dominicana)', 'es-EC': 'Español (Ecuador)', 'es-SV': 'Español (El Salvador)',
+  'es-GQ': 'Español (Guinea Ecuatorial)', 'es-GT': 'Español (Guatemala)', 'es-HN': 'Español (Honduras)',
+  'es-NI': 'Español (Nicaragua)', 'es-PA': 'Español (Panamá)', 'es-PY': 'Español (Paraguay)',
+  'es-PE': 'Español (Perú)', 'es-PR': 'Español (Puerto Rico)', 'es-UY': 'Español (Uruguay)',
+  'es-VE': 'Español (Venezuela)',
+};
 
 function VoiceGrid({
   voices, selectedId, onSelect,
