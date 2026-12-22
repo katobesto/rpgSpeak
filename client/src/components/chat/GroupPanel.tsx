@@ -231,11 +231,11 @@ export function GroupPanel({
                       <select
                         value={affinityDifficultyLevel}
                         onChange={(e) => changeAffinityDifficulty(Number(e.target.value) as AffinityDifficulty)}
-                        className="flex-1 min-w-0 bg-transparent text-[11px] text-text-primary outline-none"
+                        className="flex-1 min-w-0 bg-surface-2 border border-border rounded-md px-1.5 py-1 text-[11px] text-text-primary outline-none focus:ring-1 focus:ring-accent cursor-pointer"
                         aria-label="Dificultad de afinidad de esta conversación"
                       >
                         {AFFINITY_DIFFICULTY_LEVELS.map((lvl) => (
-                          <option key={lvl.level} value={lvl.level}>{lvl.label}</option>
+                          <option key={lvl.level} value={lvl.level} className="bg-surface-2 text-text-primary">{lvl.label}</option>
                         ))}
                       </select>
                     </div>
