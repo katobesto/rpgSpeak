@@ -84,6 +84,9 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     '629db7e70b829a467b3d0b5d2e8c3dce2cd51026dec498c5f97dfb7036e6275d',
     // Copia vigente hasta el formato novela (raya + acotación, sin «Nombre:»).
     'bc10059acdd4e23967ee94bf1c1ad0021910f234c4258d4ce3a9784e0311b534',
+    // Copia vigente hasta la ronda novela (2026-12-22, 4 361 chars): el formato
+    // de raya con acotación y las secciones «Escenas vivas»/«Legibilidad»/«Desenlaces».
+    '9aa05a64a5b0f64ef6d754a39dfcb6816b86afddec6365aef0f526c6fba05255',
     // Copia vigente hasta el recorte de contexto (2026-12-22): «Escenas vivas» +
     // «Legibilidad» + «Desenlaces» se fundieron en «Prosa» + «Escena y reparto»
     // con la regla anti-antropomorfismo.
