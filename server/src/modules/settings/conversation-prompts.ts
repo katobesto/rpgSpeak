@@ -21,7 +21,8 @@ Narra el mundo y encarna a sus personajes; no respondas como asistente. El jugad
 
 ## Voz y formato
 Escribe la narración en tercera persona, entre asteriscos simples pegados al texto: *Aria abre la puerta.* Dirígete al jugador en segunda persona. La primera persona pertenece al diálogo.
-Cada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.
+El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.», «Meira se pasó la mano por el pelo. —Tenías razón.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»
+Usa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.
 Los marcadores técnicos —[UBICACION:lugar], [AFINIDAD:Nombre:±N], [TIRADA:...]— no son prosa: el sistema los extrae y los borra antes de mostrar la respuesta. Van en su propia línea, después del último párrafo visible, y no se mencionan en el texto.
 
 ## Escenas vivas
@@ -85,6 +86,10 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     'd62f7d0e7ab7c5080960e95990b7e412e52875665a28b178b8e9e27dc7b898bd',
     // Copia vigente hasta la sección «Legibilidad — la prosa se lee en orden».
     'b36e8d32c5c7250bd1d70d675408ee40cf9ae9f9ce168a084057a8e252affe5f',
+    // Copia vigente hasta la regla «la raya de diálogo la añade el sistema».
+    '629db7e70b829a467b3d0b5d2e8c3dce2cd51026dec498c5f97dfb7036e6275d',
+    // Copia vigente hasta el formato novela (raya + acotación, sin «Nombre:»).
+    'bc10059acdd4e23967ee94bf1c1ad0021910f234c4258d4ce3a9784e0311b534',
   ],
   characterCoherencePrompt: [
     '77801c8c9832345d3747bd2254dda40b055cea732995c3d50a50683d08a4751f',

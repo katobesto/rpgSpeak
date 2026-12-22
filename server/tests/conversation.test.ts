@@ -689,3 +689,19 @@ test('legacy copies of the prompts edited in this round still receive the new de
   assert.equal(resolveConversationPrompt('characterCoherencePrompt', CONVERSATION_PROMPTS.characterCoherencePrompt),
     CONVERSATION_PROMPTS.characterCoherencePrompt);
 });
+
+test('the narrator copy saved before the novel format still receives the new default', () => {
+  // Copia vigente hasta el formato novela: pedía «**Nombre:** palabras» y que el
+  // modelo no escribiera la raya. Es la que quedó fijada en Ajustes al guardar
+  // tras la ronda anterior y debe resolverse al default nuevo.
+  const novelParagraph =
+    'El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.», «Meira se pasó la mano por el pelo. —Tenías razón.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»\nUsa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.';
+  const labelParagraph =
+    'Cada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. No escribas la raya de diálogo (—): la añade el sistema. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.';
+  const oldCopy = CONVERSATION_PROMPTS.narratorPrompt.replace(novelParagraph, labelParagraph);
+  assert.notEqual(oldCopy, CONVERSATION_PROMPTS.narratorPrompt, 'el párrafo de formato cambió de texto: actualiza el test');
+  assert.equal(resolveConversationPrompt('narratorPrompt', oldCopy), CONVERSATION_PROMPTS.narratorPrompt);
+  assert.equal(resolveConversationPrompt('narratorPrompt', oldCopy.replace(/\n/g, '\r\n')), CONVERSATION_PROMPTS.narratorPrompt);
+  // Una edición del usuario sigue sin pisarse.
+  assert.equal(resolveConversationPrompt('narratorPrompt', `${oldCopy}\nMi añadido`), `${oldCopy}\nMi añadido`);
+});

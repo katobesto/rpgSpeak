@@ -579,7 +579,7 @@ export function normalizeWorldHeader(content: string, canonical: string | null |
 function buildVoiceCorrectionDirective(snippet: string, narratorMode: boolean): string {
   const rules = narratorMode
     ? `En esta respuesta, TODA la narración va en TERCERA persona con el nombre del personaje como sujeto. ` +
-      `La primera persona SOLO puede aparecer dentro de una línea de diálogo (**Nombre:** …).\n` +
+      `La primera persona SOLO puede aparecer dentro del diálogo (la línea que empieza por raya, —).\n` +
       `✗ INCORRECTO: *Me quedo mirándote fijamente y me aparto un mechón de pelo.*\n` +
       `✓ CORRECTO: *Lala se queda mirándote fijamente y se aparta un mechón de pelo.*`
     : `Tus gestos y acciones entre asteriscos van SIEMPRE en tercera persona; la primera persona solo en el diálogo hablado.\n` +
