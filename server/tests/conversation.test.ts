@@ -591,13 +591,14 @@ test('scene coherence asks for [UBICACION] only where the format allows it', asy
   assert.doesNotMatch(characterFooter, /emitir \[UBICACION|indica \[UBICACION/i);
   assert.match(characterFooter, /No cambies de lugar por tu cuenta/);
   // El mundo sigue vivo en ambos modos (anti-falsificación del pasado, A-P1).
-  assert.match(characterFooter, /no añadas ningún detalle suyo/);
+  // (Tras el recorte de contexto la redacción es «no añadas detalles inventados».)
+  assert.match(characterFooter, /no añadas detalles inventados/);
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true, currentLocation: 'Biblioteca' });
   const narratorFooter = footerOf(asNarrator);
   assert.match(narratorFooter, /emite \[UBICACION:nuevo lugar\]/);
   assert.doesNotMatch(narratorFooter, /No cambies de lugar por tu cuenta/);
-  assert.match(narratorFooter, /no añadas ningún detalle suyo/);
+  assert.match(narratorFooter, /no añadas detalles inventados/);
 });
 
 // A-P1: la premisa falsa dentro de una pregunta (no solo el suceso afirmado).
@@ -607,11 +608,14 @@ test('the world rule corrects a false premise asked as a question in both modes'
     r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
 
   const asCharacter = await buildContext({ ...options, messages });
-  assert.match(footerOf(asCharacter), /corrige la premisa antes de contestar/);
-  assert.match(footerOf(asCharacter), /no añadas ningún detalle suyo/);
+  // (Tras el recorte la regla se condensa: «responde desde la ausencia de ese
+  // recuerdo —extrañeza, corrección, «eso no ha pasado»— y no añadas detalles
+  // inventados».)
+  assert.match(footerOf(asCharacter), /responde desde la ausencia de ese recuerdo/);
+  assert.match(footerOf(asCharacter), /no añadas detalles inventados/);
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true });
-  assert.match(footerOf(asNarrator), /corrige la premisa antes de contestar/);
+  assert.match(footerOf(asNarrator), /responde desde la ausencia de ese recuerdo/);
 });
 
 // N1/X2: el narrador declaraba solo [UBICACION] y [TIRADA] como marcadores, así
@@ -695,7 +699,7 @@ test('the narrator copy saved before the novel format still receives the new def
   // modelo no escribiera la raya. Es la que quedó fijada en Ajustes al guardar
   // tras la ronda anterior y debe resolverse al default nuevo.
   const novelParagraph =
-    'El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.», «Meira se pasó la mano por el pelo. —Tenías razón.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»\nUsa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.';
+    'El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»\nUsa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.';
   const labelParagraph =
     'Cada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. No escribas la raya de diálogo (—): la añade el sistema. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.';
   const oldCopy = CONVERSATION_PROMPTS.narratorPrompt.replace(novelParagraph, labelParagraph);
