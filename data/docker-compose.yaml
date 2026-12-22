@@ -1,14 +1,14 @@
 services:
-    c11dh3vnmhu2t9218rzohuyk-20261210T213540:
-        image: 'c11dh3vnmhu2t9218rzohuyk:88b47653384c80b449178c3c065a51784e893611'
-        container_name: c11dh3vnmhu2t9218rzohuyk-20261210T213540
+    c11dh3vnmhu2t9218rzohuyk-20261222T185553:
+        image: 'c11dh3vnmhu2t9218rzohuyk:2b74d72deafb7f6707ae956b1137206d66cfdb18'
+        container_name: c11dh3vnmhu2t9218rzohuyk-20261222T185553
         restart: unless-stopped
         expose:
             - '3000'
         networks:
             coolify:
                 aliases:
-                    - c11dh3vnmhu2t9218rzohuyk-20261210T213540
+                    - c11dh3vnmhu2t9218rzohuyk-20261222T185553
         mem_limit: '0'
         memswap_limit: '0'
         mem_swappiness: 60
@@ -19,7 +19,7 @@ services:
             - .env
         labels:
             - traefik.enable=true
-            - traefik.http.middlewares.gzip.compress=true
+            - 'traefik.http.middlewares.gzip-no-media.compress.excludedcontenttypes=text/event-stream,video/mp4,video/webm,video/ogg,video/quicktime,video/x-matroska,video/x-msvideo,video/mpeg,video/mp2t,video/3gpp,video/x-m4v,video/x-flv,audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/opus,audio/webm,audio/wav,audio/x-wav,audio/flac,audio/x-m4a,image/jpeg,image/png,image/gif,image/webp,image/avif,application/pdf,application/octet-stream,application/zip,application/gzip,application/x-gzip,application/zstd,application/x-7z-compressed,application/x-rar-compressed,application/x-bzip2,application/x-xz,application/x-tar'
             - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https
             - traefik.http.routers.http-0-c11dh3vnmhu2t9218rzohuyk.entryPoints=http
             - traefik.http.routers.http-0-c11dh3vnmhu2t9218rzohuyk.middlewares=redirect-to-https
@@ -30,13 +30,13 @@ services:
             - 'traefik.http.routers.http-1-c11dh3vnmhu2t9218rzohuyk.rule=Host(`rpgspeak.javierbenzo.com`) && PathPrefix(`/`)'
             - traefik.http.routers.http-1-c11dh3vnmhu2t9218rzohuyk.service=http-1-c11dh3vnmhu2t9218rzohuyk
             - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.entryPoints=https
-            - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.middlewares=gzip
+            - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.middlewares=gzip-no-media
             - 'traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.rule=Host(`drpgspeak.javierbenzo.com`) && PathPrefix(`/`)'
             - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.service=https-0-c11dh3vnmhu2t9218rzohuyk
             - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.tls.certresolver=letsencrypt
             - traefik.http.routers.https-0-c11dh3vnmhu2t9218rzohuyk.tls=true
             - traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.entryPoints=https
-            - traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.middlewares=gzip
+            - traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.middlewares=gzip-no-media
             - 'traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.rule=Host(`rpgspeak.javierbenzo.com`) && PathPrefix(`/`)'
             - traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.service=https-1-c11dh3vnmhu2t9218rzohuyk
             - traefik.http.routers.https-1-c11dh3vnmhu2t9218rzohuyk.tls.certresolver=letsencrypt
@@ -46,12 +46,14 @@ services:
             - traefik.http.services.https-0-c11dh3vnmhu2t9218rzohuyk.loadbalancer.server.port=3000
             - traefik.http.services.https-1-c11dh3vnmhu2t9218rzohuyk.loadbalancer.server.port=3000
             - 'caddy_0.encode=zstd gzip'
+            - caddy_0.handle_path.0_reverse_proxy.stream_close_delay=24h
             - 'caddy_0.handle_path.0_reverse_proxy={{upstreams 3000}}'
             - 'caddy_0.handle_path=/*'
             - caddy_0.header=-Server
             - 'caddy_0.try_files={path} /index.html /index.php'
             - 'caddy_0=https://drpgspeak.javierbenzo.com'
             - 'caddy_1.encode=zstd gzip'
+            - caddy_1.handle_path.1_reverse_proxy.stream_close_delay=24h
             - 'caddy_1.handle_path.1_reverse_proxy={{upstreams 3000}}'
             - 'caddy_1.handle_path=/*'
             - caddy_1.header=-Server
@@ -59,7 +61,7 @@ services:
             - 'caddy_1=https://rpgspeak.javierbenzo.com'
             - caddy_ingress_network=coolify
             - coolify.managed=true
-            - coolify.version=4.7.10
+            - coolify.version=4.7.13
             - coolify.applicationUuid=c11dh3vnmhu2t9218rzohuyk
             - coolify.type=application
             - coolify.name=c11dh3vnmhu2t9218rzohuyk

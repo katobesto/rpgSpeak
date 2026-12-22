@@ -26,6 +26,9 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
 
     // Whether the user manually scrolled after the last auto-scroll
     const userScrolledAfterAuto = useRef(false);
+    // Whether the viewport is parked at (or near) the bottom. Only while it is,
+    // the list follows the growing streaming reply; scrolling up opts out.
+    const pinnedToBottom = useRef(true);
 
     const charMap = React.useMemo(
       () => new Map(characters.map((c) => [c.id, c])),
@@ -59,12 +62,16 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
       virtualizer.scrollToIndex(idx, { align: 'start', behavior: 'instant' });
     }, [messages.length, virtualizer]);
 
-    // Detect manual scrolling so we don't fight the user within 100 ms of auto-scroll
+    // Detect manual scrolling so we don't fight the user within 100 ms of auto-scroll.
+    // La misma señal decide el «pin»: si el usuario se aleja del pie de la
+    // conversación dejamos de seguir el stream, y si vuelve abajo lo retomamos.
     useEffect(() => {
       const el = parentRef.current;
       if (!el) return;
       function onScroll() {
         userScrolledAfterAuto.current = true;
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        pinnedToBottom.current = nearBottom;
       }
       el.addEventListener('scroll', onScroll, { passive: true });
       return () => el.removeEventListener('scroll', onScroll);
@@ -77,6 +84,7 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
     useEffect(() => {
       if (messages.length === 0) return;
       userScrolledAfterAuto.current = false;
+      pinnedToBottom.current = true;
       scrollToLastMessageStart();
       const id = setTimeout(() => {
         if (!userScrolledAfterAuto.current) scrollToLastMessageStart();
@@ -84,9 +92,36 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
       return () => clearTimeout(id);
     }, [messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // During streaming: intentionally NO auto-scroll.
-    void isStreaming;
-    void streamingContent;
+    // Durante el streaming la respuesta CRECE: el alto total cambia y, con el
+    // scrollTop fijo, la respuesta nueva se queda debajo del borde inferior.
+    // El efecto de arriba solo se ejecuta al cambiar el número de mensajes, así
+    // que mientras llega el texto hay que seguir el pie.
+    // Regla: si el usuario está abajo (o lo estuvo al empezar la respuesta),
+    // pegamos el pie de la lista al fondo; si subió a leer, no lo tocamos.
+    useEffect(() => {
+      const el = parentRef.current;
+      if (!el) return;
+      let raf = 0;
+      const follow = () => {
+        raf = 0;
+        if (!pinnedToBottom.current) return;
+        el.scrollTop = el.scrollHeight;
+      };
+      const schedule = () => {
+        if (raf) return;
+        raf = requestAnimationFrame(follow);
+      };
+      // El virtualizer mide cada mensaje y reescribe el alto total en varios
+      // frames: hay que reevaluar tras cada medición, no una sola vez.
+      const observer = new ResizeObserver(schedule);
+      observer.observe(el);
+      for (const child of el.querySelectorAll('[data-index]')) observer.observe(child);
+      schedule();
+      return () => {
+        observer.disconnect();
+        if (raf) cancelAnimationFrame(raf);
+      };
+    }, [isStreaming, streamingContent, streamingMessageId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     if (messages.length === 0) {
       return (

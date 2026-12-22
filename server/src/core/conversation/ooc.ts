@@ -36,17 +36,11 @@ export function hasOocNote(text: string): boolean {
  *  en el mensaje de sistema en todos los modos. */
 export const OOC_CONVENTION_BLOCK =
   `## NOTAS DEL JUGADOR ENTRE PARÉNTESIS — SOLO PARA TI (OOC)\n` +
-  `Cuando el jugador escribe algo entre paréntesis simples ( … ), es una nota FUERA DE PERSONAJE dirigida ` +
-  `EXCLUSIVAMENTE a ti como director de la historia: su pensamiento interno, una intención o una indicación ` +
-  `para guiar la escena. NO es algo que su personaje diga o haga en la ficción.\n` +
-  `- Los personajes NO oyen, NO ven y NO conocen el contenido del paréntesis. Jamás reaccionan a él como si ` +
-  `el jugador lo hubiera dicho o hecho, ni lo mencionan, ni lo dan por sabido.\n` +
-  `- No cambia la afinidad ni las relaciones: es información para ti, no un acto del jugador dentro del mundo.\n` +
-  `- Úsalo para orientar tu narración con sutileza (el tono, hacia dónde llevas la escena, qué matices ` +
-  `resaltas), pero sin delatarlo. Ejemplo: ante "(en el fondo estoy enamorado de ella)", NO hagas que el ` +
-  `personaje se entere de ese amor; como mucho, deja que la escena respire esa tensión desde fuera.\n` +
-  `- Lo que el jugador quiere que su personaje diga o haga de verdad lo escribe SIN paréntesis. Solo el texto ` +
-  `entre paréntesis es OOC.`;
+  `El texto entre paréntesis simples ( … ) es una nota del jugador dirigida solo a ti como director: su ` +
+  `pensamiento, una intención o una indicación para la escena. No es algo que su personaje diga o haga.\n` +
+  `- Los personajes no oyen ni ven el paréntesis: no reaccionan a él, no lo mencionan, no lo dan por sabido.\n` +
+  `- No cambia la afinidad ni las relaciones. Úsalo para orientar el tono con sutileza, sin delatarlo.\n` +
+  `- Lo que el jugador quiere que su personaje diga o haga de verdad lo escribe SIN paréntesis.`;
 
 /**
  * Recordatorio corto, inyectado SOLO cuando el último mensaje del jugador

@@ -414,9 +414,9 @@ test('the affinity self-report block forbids tagging absent characters', async (
   });
   const text = result.messages.map((m) => m.content).join('\n');
   assert.match(text, /NUNCA un personaje ausente/);
-  assert.match(text, /Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad/);
+  assert.match(text, /Una disculpa del jugador NO baja la afinidad/);
   // La calibración pequeña es deliberada (B-F-04 se resuelve en el parser).
-  assert.match(text, /lo normal es emitir ±1 o ±2/);
+  assert.match(text, /lo normal es ±1 o ±2/);
 });
 
 test('variety detection catches four-word formulas and near-identical openings', () => {
@@ -441,14 +441,18 @@ test('character mode never receives the gesture guide it contradicts', async () 
   const asCharacter = await buildContext({ ...options, messages, groupCharacters: [bren] });
   const characterSystem = asCharacter.messages[0].content;
   assert.doesNotMatch(characterSystem, /## Acciones \(solo si el formato las permite\)/);
-  assert.match(characterSystem, /## Etiquetas de hablante en el historial/);
+  // La nota de atribución del historial se retiró: responseFormatPrompt ya
+  // explica que no se copie el prefijo `**Nombre:**`.
+  assert.doesNotMatch(characterSystem, /## Etiquetas de hablante en el historial/);
   assert.match(characterSystem, /## Formato de respuesta — personaje/);
   // El desempate y la prohibición del prefijo que imita el historial (§2).
   assert.match(characterSystem, /Esta regla manda sobre cualquier otra instrucción del turno/);
   assert.match(characterSystem, /No copies el prefijo/);
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true, groupCharacters: [bren] });
-  assert.match(asNarrator.messages[0].content, /## Acciones \(solo si el formato las permite\)/);
+  // El título «## Acciones» pasó a ser corto tras el recorte de contexto:
+  // lo que el test verifica es que la guía de gestos llega SOLO al narrador.
+  assert.match(asNarrator.messages[0].content, /## Acciones\nDescribe gestos y acciones/);
 });
 
 test('the sheet outranks the affinity number, and the number stops acting as a lock', async () => {
@@ -482,7 +486,9 @@ test('the sheet outranks the affinity number, and the number stops acting as a l
   // Salida al bucle del "no": el rechazo en voz alta es la última instancia.
   assert.match(midFooter, /Un "no" no tiene por qué ser una frase/);
   assert.match(midFooter, /Un rechazo en voz alta se reserva/);
-  assert.match(midFooter, /No repitas el mismo reglamento de límites/);
+  assert.match(midFooter, /No repitas el mismo reglamento en cada turno/);
+  // El recorte sustituyó la frase larga del nivel por la corta.
+  assert.doesNotMatch(midFooter, /ningún nivel convierte una ficha cerrada en abierta/);
 
   // Afinidad alta: mismo reglamento, sin convertir el número en consentimiento.
   const high = await buildContext({ ...options, messages: neutro,
@@ -638,9 +644,9 @@ test('the affinity self-report block exempts the tag from the format rule', asyn
   const asCharacter = await buildContext({ ...options, messages,
     characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
   const text = asCharacter.messages.map((m) => m.content).join('\n');
-  assert.match(text, /No la limitan la regla de formato/);
-  assert.match(text, /en su propia línea, después del último párrafo visible/);
-  assert.match(text, /la etiqueta no puede ser negativa/);
+  assert.match(text, /el sistema la extrae y la BORRA antes de mostrar tu respuesta/);
+  assert.match(text, /en una línea propia/);
+  assert.match(text, /Una disculpa del jugador NO baja la afinidad/);
   // La contradicción sigue a la vista y ahora está desarmada explícitamente.
   assert.match(text, /## Formato de respuesta — personaje/);
 });
@@ -667,6 +673,10 @@ const PREV_NARRATORPROMPT: string = "# Narrador — historia colaborativa\nNarra
 // 580e9b8001053f8da05f3230c75e7fa489359b556b74ab7705823ee328d6cfc9
 const PREV_LIVINGWORLDPROMPT: string = "## Mentes independientes\nCada personaje, también un PNJ sin ficha, actúa según su carácter, su objetivo y su estado emocional actual. Su conocimiento se limita a lo que presenció, le contaron dentro de la ficción o su papel le permite saber. El narrador puede saber más; los personajes no comparten automáticamente secretos, recuerdos ni vínculos.\nContrasta las afirmaciones del jugador con lo que ese personaje sabe: reconoce lo establecido, cuestiona lo incompatible y muestra incertidumbre ante lo desconocido. Mencionar a alguien no demuestra que estuviera presente. Las escenas privadas y las notas OOC no se convierten en conocimiento común.\nSi el jugador da por hecho un suceso compartido que no consta en el historial ni en las memorias, responde desde la ausencia de ese recuerdo —extrañeza, corrección, «eso no ha pasado»— y no añadas ningún detalle suyo. Un personaje con vínculo y afecto tiene la misma tentación de seguir la corriente que un PNJ: la regla no se relaja con la afinidad.";
 
+// sha256 de la copia vigente hasta la regla de celos acotada (globalSystemPrompt)
+// c6c04519f8ebace59bb2c7204308bf509b22377b8d6a7bd65520421ea6b823af
+const PREV_GLOBALSYSTEMPROMPT: string = "## Principios narrativos\nMantén la lógica del mundo y las consecuencias de los actos. El jugador decide sus intenciones; no decide los resultados ni las decisiones de los demás. Contrasta sus afirmaciones con el lore, las fichas y los hechos establecidos; la falta de información permite incertidumbre, no inventar una confirmación.\nRespeta la continuidad de objetos, heridas, promesas y desplazamientos: el estado actual concreto prevalece sobre las descripciones generales de las fichas.\nSalvo acuerdo distinto del lore, la exclusividad afectiva es la expectativa social: los personajes conservan sus preferencias, celos y límites; la evolución del vínculo requiere un arco creíble, no la afinidad ni la insistencia.";
+
 test('legacy copies of the prompts edited in this round still receive the new default', () => {
   // C-13/T7: `resolveConversationPrompt` solo sustituye una copia de serie. Si el
   // hash de la copia vigente hasta esta ronda no está en LEGACY_HASHES, la BD de
@@ -681,6 +691,9 @@ test('legacy copies of the prompts edited in this round still receive the new de
     // el default de la ronda 1 guardado en Ajustes no recibía estos cambios.
     ['narratorPrompt', PREV_NARRATORPROMPT],
     ['livingWorldPrompt', PREV_LIVINGWORLDPROMPT],
+    // Copia vigente hasta la regla de celos acotada: sin ella, una BD con el
+    // default de la ronda anterior no recibiría la regla nueva.
+    ['globalSystemPrompt', PREV_GLOBALSYSTEMPROMPT],
   ];
   for (const [key, oldCopy] of cases) {
     assert.equal(resolveConversationPrompt(key, oldCopy), CONVERSATION_PROMPTS[key], `${key}: legacy hash no reconocido`);
@@ -695,15 +708,23 @@ test('legacy copies of the prompts edited in this round still receive the new de
 });
 
 test('the narrator copy saved before the novel format still receives the new default', () => {
-  // Copia vigente hasta el formato novela: pedía «**Nombre:** palabras» y que el
-  // modelo no escribiera la raya. Es la que quedó fijada en Ajustes al guardar
-  // tras la ronda anterior y debe resolverse al default nuevo.
-  const novelParagraph =
-    'El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»\nUsa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.';
+  // Copia vigente en la BD tras la ronda novela (git 2b74d72): todavía con el
+  // párrafo «**Nombre:** palabras», «Termina con una apertura natural» en el
+  // párrafo de desplazamiento y «Introduce como máximo un elemento nuevo» junto
+  // a la tirada — antes de la sección propia «## Descripción y cierre».
+  // Reconstruida sustituyendo las secciones del default actual por las viejas.
   const labelParagraph =
     'Cada intervención hablada empieza con el nombre exacto del personaje: **Nombre:** palabras. No escribas la raya de diálogo (—): la añade el sistema. Separa los párrafos narrativos del diálogo; si intercalas un gesto, puntúalo como una frase o inciso completo. Usa asteriscos para las acciones y reserva los paréntesis para las notas OOC del jugador.';
-  const oldCopy = CONVERSATION_PROMPTS.narratorPrompt.replace(novelParagraph, labelParagraph);
-  assert.notEqual(oldCopy, CONVERSATION_PROMPTS.narratorPrompt, 'el párrafo de formato cambió de texto: actualiza el test');
+  const novelParagraph =
+    'El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»\nUsa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.';
+  // Sección «Escena y reparto» + cierre tal y como estaban en 2b74d72:
+  const oldEscenaYReparto =
+    '## Escena y reparto\nSigue el momento actual: no teletransportes a nadie ni saltes al día siguiente por inercia. Cuando el jugador declare un desplazamiento, ejecútalo en esta respuesta y, si cambia de sitio, emite [UBICACION:nuevo lugar]. Termina con una apertura natural para su intervención.\nLa voz de cada personaje es su firma: vocabulario, muletillas y ritmo de su ficha y de lo que ya ha hablado; el narrador no les presta su voz ni les hace sonar iguales. No todos tienen que hablar: responde quien tenga algo que aportar, y una pregunta dirigida a uno no la contesta el otro.\nIntroduce como máximo un elemento nuevo de trama por respuesta; desarrolla los hilos abiertos antes de acumular otros. Una acción física incierta llega a su consecuencia en esta respuesta; si la instrucción de tiradas de este turno la exige, emite [TIRADA:...] y detente antes del resultado.';
+  const newEscenaYReparto =
+    '## Escena y reparto\nSigue el momento actual: no teletransportes a nadie ni saltes al día siguiente por inercia. Cuando el jugador declare un desplazamiento, ejecútalo en esta respuesta y, si cambia de sitio, emite [UBICACION:nuevo lugar].\nLa voz de cada personaje es su firma: vocabulario, muletillas y ritmo de su ficha y de lo que ya ha hablado; el narrador no les presta su voz ni les hace sonar iguales. No todos tienen que hablar: responde quien tenga algo que aportar, y una pregunta dirigida a uno no la contesta el otro.\nUna acción física incierta llega a su consecuencia en esta respuesta; si la instrucción de tiradas de este turno la exige, emite [TIRADA:...] y detente antes del resultado.\n\n## Descripción y cierre\nDescribe primero lo que ocurre: quién hace qué y qué cambia en la escena, con sus consecuencias visibles. Esa descripción es el cuerpo de la respuesta.\nEl cierre es una sola apertura natural, y solo si la escena la pide: deja espacio a su intervención sin exigirle nada. No cierres una respuesta con preguntas en cadena («¿qué vas a hacer?», «¿me miras a la cara?»), ni con un ultimátum («o esto, o nos vestimos»), ni con una decisión que solo el jugador puede tomar: las cuentas pendientes se dejan en el aire, no se cobran en la puerta.\nMantén el foco: responde a lo que el jugador ha hecho o dicho, no acumules elementos nuevos (una pregunta nueva, un suceso, un plazo) que no vinieran al caso.';
+  let oldCopy = CONVERSATION_PROMPTS.narratorPrompt.replace(novelParagraph, labelParagraph);
+  oldCopy = oldCopy.replace(newEscenaYReparto, oldEscenaYReparto);
+  assert.notEqual(oldCopy, CONVERSATION_PROMPTS.narratorPrompt, 'el formato cambió de texto: actualiza el test');
   assert.equal(resolveConversationPrompt('narratorPrompt', oldCopy), CONVERSATION_PROMPTS.narratorPrompt);
   assert.equal(resolveConversationPrompt('narratorPrompt', oldCopy.replace(/\n/g, '\r\n')), CONVERSATION_PROMPTS.narratorPrompt);
   // Una edición del usuario sigue sin pisarse.

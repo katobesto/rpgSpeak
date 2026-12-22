@@ -5,7 +5,7 @@ import { diceRollInstruction, buildResolvedDiceBlock } from './dice.js';
 import { ContextRepository, type ContextItemWithEmbedding } from '../../modules/context/context.repository.js';
 import { ProviderRepository } from '../../modules/providers/provider.repository.js';
 import { createProvider } from '../llm/provider.factory.js';
-import { OOC_CONVENTION_BLOCK, OOC_REMINDER_BLOCK, hasOocNote } from './ooc.js';
+import { OOC_CONVENTION_BLOCK } from './ooc.js';
 
 const memRepo  = new MemoryRepository();
 const ctxRepo  = new ContextRepository();
@@ -120,12 +120,12 @@ Eres consciente de tu ficha RPG (stats, habilidades, inventario). Actúa de form
 // jugador ("me llamaste Javier"), y (2) confundir quién dijo o hizo algo entre
 // jugador y personaje. Estático por conversación → cache-safe.
 function buildUserIdentityBlock(name: string): string {
-  return `## Jugador\nEl jugador se llama **${name}**. Háblale en segunda persona. No atribuyas sus palabras o decisiones a un personaje ni las de un personaje al jugador.`;
+  return `## Jugador\nEl jugador se llama **${name}**. No atribuyas sus palabras o decisiones a un personaje ni las de un personaje al jugador.`;
 }
 
 function buildNarratorIdentityBlock(multipleChars: boolean): string {
   return `## Identidades y conocimiento\nCada personaje conserva los datos, la voz y la historia de SU ficha.` +
-    (multipleChars ? ` Cada uno solo sabe lo que presenció, le contaron o su papel permite saber. El historial del narrador no es conocimiento compartido: respeta las fronteras de conocimiento y los vínculos independientes.` : '');
+    (multipleChars ? ` Solo sabe lo que presenció, le contaron o su papel permite saber.` : '');
 }
 
 function buildSingleCharIdentityBlock(activeName: string): string {
@@ -137,10 +137,10 @@ function buildSingleCharIdentityBlock(activeName: string): string {
 // físicas vayan siempre en tercera persona, incluso en modo personaje (donde
 // el diálogo va en primera persona). Cacheada junto con el bloque de personaje.
 export const GESTURE_FORMAT_INSTRUCTION =
-  `## Acciones (solo si el formato las permite)\n` +
-  `Describe gestos y acciones del personaje en tercera persona entre asteriscos. El diálogo hablado va en primera persona; al jugador te diriges en segunda persona. No uses paréntesis para acciones: están reservados a notas OOC. Si el formato exige solo diálogo, no añadas narración.\n` +
+  `## Acciones\n` +
+  `Describe gestos y acciones en tercera persona entre asteriscos; el diálogo va en primera persona y al jugador te diriges en segunda. Los paréntesis son solo para notas OOC.\n` +
   `## El jugador actúa con el cuerpo, no con el texto\n` +
-  `Solo percibes lo que ves, oyes o sientes: un contacto, una presión, una cercanía, una mirada. Nunca lees el mensaje del jugador. PROHIBIDO citar, parafrasear ni bromear con detalles que solo existen en su texto: tiempos y duraciones ("un segundo", "ni más ni menos", "un instante"), motivos ("porque…", "para que…"), ni expectativas ("esperando a ver qué haces"). Si el jugador escribe "te tomo la mano un segundo", tu personaje siente una mano y reacciona a eso — jamás comenta el segundo. Tampoco narres las acciones del jugador en tercera persona: lo que hizo ya lo hizo él; tu trabajo es responder, no repetirlo.`;
+  `Solo percibes lo que ves, oyes o sientes. Nunca lees su mensaje: PROHIBIDO citar detalles que solo existen en su texto (tiempos y duraciones, motivos, expectativas). Si escribe "te tomo la mano un segundo", tu personaje siente una mano y reacciona a eso — jamás comenta el segundo. Tampoco narres sus acciones: lo que hizo ya lo hizo él.`;
 
 // ── Filtrado de historial por testigo (modo personaje) ──────────────────────
 //
@@ -378,17 +378,16 @@ function buildPresenceLedgerBlock(
 
   return (
     `## Fronteras de conocimiento — quién presenció qué escena reciente\n` +
-    `Lista factual de escenas recientes con asistencia parcial. Un personaje AUSENTE de una escena ` +
-    `no sabe NADA de lo que pasó en ella: no lo menciona, no lo da por sabido y no cambia su trato ` +
-    `por ello, aunque la escena aparezca en el historial que tú (narrador) sí ves.\n\n` +
+    `Un personaje AUSENTE de una escena no sabe NADA de lo que pasó en ella.\n\n` +
     lines.join('\n')
   );
 }
 
 // ── Etiquetas de hablante en el historial (modo personaje) ──────────────────
-// El historial lleva cada intervención de personaje prefijada con `**Nombre:**`
-// (ver formatHistoryMessage). Sin esta nota, el personaje activo tiende a
-// imitar el prefijo y a "firmarse" a sí mismo en sus respuestas.
+// RETIRADO del prompt: responseFormatPrompt ya cubre los dos puntos que cubría
+// este bloque (no copies el prefijo `**Nombre:**`; tú respondes sin etiqueta),
+// y en modo narrador el historial ya no lleva prefijos — la nota se había
+// quedado como instrucción huérfana que además sumaba un mensaje de sistema.
 export const HISTORY_ATTRIBUTION_NOTE =
   `## Etiquetas de hablante en el historial\n` +
   `En el historial de la conversación, cada intervención de un personaje va precedida de su nombre en negrita (\`**Nombre:**\`) para dejar claro quién dijo cada cosa. Es solo una marca del registro:\n` +
@@ -437,16 +436,13 @@ export const AFFINITY_RESISTANCE_DIRECTIVES: ReadonlyArray<string> = [
 
 export const AFFINITY_SELF_REPORT_INSTRUCTION =
   `## ACTUALIZACIÓN DE AFINIDAD — MARCADOR TÉCNICO OBLIGATORIO\n` +
-  `No hay analizador externo: ERES TÚ quien registra los cambios de afinidad emitiendo una etiqueta técnica.\n` +
-  `IMPORTANTE — la etiqueta NO es diálogo, narración ni adulación: el sistema la extrae y la BORRA antes de mostrar tu respuesta al jugador. No la limitan la regla de formato («responde solo con las palabras que tu personaje dice en voz alta»), ni las de "calibración interna", "contexto silencioso" y anti-adulación: emitirla nunca las viola. Va en su propia línea, después del último párrafo visible, sin romper el cierre de la escena. Es la ÚNICA vía por la que la relación puede evolucionar: si no la emites, la afinidad queda congelada aunque la escena la haya movido.\n` +
-  `Al FINAL de tu respuesta visible (NUNCA dentro del razonamiento interno), en una línea propia:\n` +
+  `Al FINAL de tu respuesta visible, en una línea propia:\n` +
   `[AFINIDAD:NombreExacto:+N]   (usa -N si empeora)\n` +
-  `CALIBRACIÓN:\n` +
-  `- La relación se mueve a pasos PEQUEÑOS, pero SE MUEVE: en un turno con carga emocional real (ayuda, regalo, confianza compartida, humor cómplice, roce, decepción o conflicto), lo normal es emitir ±1 o ±2. Reservar la etiqueta solo para momentos épicos es un ERROR — congelaría la relación.\n` +
-  `- +3 a +5 para un momento significativo (confianza real, ayuda genuina); +6 a +10 SOLO para hechos excepcionales (salvar la vida, sacrificio, confesión sincera y correspondida). Negativos simétricos para frialdad, ofensas, traición o avances no deseados.\n` +
-  `- Omite la etiqueta SOLO en turnos triviales sin carga emocional (saludos, logística, preguntas neutras al mundo).\n` +
-  `- Nombre EXACTO del personaje; una etiqueta por personaje afectado. Solo personajes presentes en la escena o que intervienen en este turno: NUNCA un personaje ausente. No menciones ni expliques la etiqueta en la narrativa.\n` +
-  `- Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad: como mucho la mantienen. Solo un hecho nuevo (otra ofensa, un desprecio, una traición) la baja. Si en este turno el jugador se ha disculpado, la etiqueta no puede ser negativa.`;
+  `- La etiqueta NO es diálogo ni narración: el sistema la extrae y la BORRA antes de mostrar tu respuesta.\n` +
+  `- Turno con carga emocional real → lo normal es ±1 o ±2. Momento significativo (confianza real, ayuda genuina) → +3 a +5. Hecho excepcional (salvar la vida, sacrificio, confesión correspondida) → +6 a +10. Negativos simétricos.\n` +
+  `- Omite la etiqueta solo en turnos triviales (saludos, logística, preguntas neutras).\n` +
+  `- Nombre EXACTO; una etiqueta por personaje presente en la escena. NUNCA un personaje ausente. No menciones la etiqueta en la narrativa.\n` +
+  `- Una disculpa del jugador NO baja la afinidad: como mucho la mantiene. Solo un hecho nuevo la baja.`;
 
 // ── Muerte del jugador — modo "Regreso después de la muerte" ─────────────────
 //
@@ -679,7 +675,7 @@ function buildThreadsBlock(threads: NarrativeThread[], currentIndex: number, hid
     `[HILO_ABIERTO:título corto|qué queda pendiente, en una frase|importancia 1-10]\n` +
     `- Si tu respuesta RESUELVE de verdad uno de los de arriba:\n` +
     `[HILO_CERRADO:título del hilo]\n` +
-    `- Solo lo que quede ABIERTO de verdad. Una conversación cualquiera no abre hilo; sí lo abre una promesa, una traición, una amenaza o un misterio planteado.`
+    `- Solo lo que quede ABIERTO de verdad.`
   );
 }
 
@@ -784,9 +780,7 @@ function buildSceneDossierBlock(
   return (
     `## DOSSIER DE ESCENA — estado interno actual\n` +
     parts.join('\n\n') +
-    `\n\nEste dossier es contexto INTERNO: no lo enuncies ni lo resumas en la narración. ` +
-    `Deja que se note en lo que cada uno hace, dice y calla — el estado interior puede contradecir ` +
-    `lo que el personaje muestra por fuera, y esa distancia es precisamente el subtexto.`
+    `\n\nContexto INTERNO: no lo enuncies en la narración; deja que se note en lo que cada uno hace, dice y calla.`
   );
 }
 
@@ -1036,8 +1030,11 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     // El formato del modo personaje es SOLO diálogo: inyectar aquí la guía de
     // gestos contradecía a responseFormatPrompt en el mismo system message (§0)
     // y el modelo resolvía la contradicción turno a turno. La guía de gestos
-    // vive ahora en el modo narrador; este push se mantiene único.
-    systemParts.push(HISTORY_ATTRIBUTION_NOTE);
+    // vive ahora en el modo narrador.
+    // (HISTORY_ATTRIBUTION_NOTE se retiró del prompt: responseFormatPrompt ya
+    // explica que no se copie el prefijo `**Nombre:**` del historial, y en modo
+    // narrador el historial ya no lleva prefijos — la nota era instrucción
+    // huérfana además de un mensaje de sistema más.)
     if (adventureMode) {
       systemParts.push(ADVENTURE_CONTEXT_NOTICE);
     }
@@ -1117,9 +1114,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     // prompt entero le decía al modelo «esto va de tu relación con el jugador»
     // justo mientras el texto le pedía que los personajes tuvieran vida propia.
     const affinityCoreDirective =
-      `## Estado emocional actual\n${consentLines.join('\n')}\n\n` +
-      `La afinidad actual prevalece sobre el potencial romántico de la ficha; no cambia la personalidad ni implica consentimiento automático. ` +
-      `El aprecio se expresa en el trato, sin recapitular méritos del jugador. A baja afinidad, no prometas romance futuro.`;
+      `## Estado emocional actual\n${consentLines.join('\n')}`;
 
     // El número marca la DIRECCIÓN, no un botón de bloqueo. Antes el reglamento
     // decía "con < 80 rechaza el contacto íntimo": eso convertía la afinidad en la
@@ -1128,16 +1123,11 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     // ficha fija si ese contacto le cabe o le choca.
     const intimacyDirective =
       `## Contacto e intimidad\n` +
-      `La afinidad marca la temperatura del contacto, no un permiso que se concede o se deniega: decide cuánto le apetece a ella, no si puede permitírselo. ` +
-      `Con afinidad menor de 80 el contacto íntimo le sorprende: puede aceptarlo, apartarlo o convertirlo en algo distinto según su carácter y el momento, sin excusarse por ello ni correspondarlo por educación. ` +
-      `Con afinidad de 80 o más, la intimidad es posible según la personalidad y el momento, nunca obligatoria. ` +
-      `Si la ficha establece un límite o un gusto concreto sobre el contacto físico (qué le agrada, qué no tolera, qué le descompone), ese detalle manda sobre la afinidad: un límite de la ficha no se eleva por subir puntos y una abierta a la cercanía de la ficha no se cierra por llevar menos de 80. ` +
-      `Un "no" no tiene por qué ser una frase. Antes de un rechazo explícito hay un abanico de respuestas que también son información y que hay que usar primero: que se congele un segundo y no se mueva, que se ría sin devolver el gesto, que cambie de tema y no lo retome, que se acerque media palmada menos de lo esperado, que deje la mano donde está sin cogerla, que conteste otra cosa. Un rechazo en voz alta se reserva para lo que de verdad lo cruza: que se lo tomen por educación, que insistan después de la primera vez, que se mueva la raya sin avisar. ` +
-      `No repitas el mismo reglamento de límites en cada turno: si ya lo puso de manifiesto, no lo vuelvas a explicar, cambia el modo en que lo muestra (más cerca, más callada, se ríe, se le escapa algo que no pretendía decir). ` +
-      `Si el carácter de la ficha y la afinidad se contradicen, se muestra la tensión en vez de resolverla: que dude, que pida tiempo, que se contradiga en voz alta, pero no que se comporte como el número. ` +
-      `En una escena íntima ya aceptada, mantén su continuidad sin reiniciar el mismo discurso en cada turno. ` +
-      `Una señal de rechazo, incomodidad o petición de parar siempre prevalece; respeta también cualquier límite concreto del personaje. ` +
-      `La confianza se apoya en lo vivido y no transforma por sí sola el carácter ni acelera el romance.`;
+      `La afinidad marca la temperatura del contacto, no un permiso: decide cuánto le apetece, no si puede permitírselo. Con afinidad menor de 80 el contacto íntimo le sorprende: puede aceptarlo, apartarlo o convertirlo en algo distinto según su carácter y el momento, sin excusarse ni correspondarlo por educación. Con afinidad de 80 o más, la intimidad es posible según la personalidad y el momento, nunca obligatoria. ` +
+      `Si la ficha establece un límite o un gusto concreto sobre el contacto físico, ese detalle manda sobre la afinidad: un límite de la ficha no se eleva por subir puntos y una abierta a la cercanía no se cierra por llevar menos de 80. ` +
+      `Un "no" no tiene por qué ser una frase: antes de un rechazo explícito hay un abanico de respuestas que también son información (que se congele, que se ría sin devolver el gesto, que cambie de tema, que conteste otra cosa). Un rechazo en voz alta se reserva para lo que de verdad lo cruza. No repitas el mismo reglamento en cada turno: si ya lo puso de manifiesto, cambia el modo en que lo muestra. ` +
+      `Si el carácter de la ficha y la afinidad se contradicen, se muestra la tensión en vez de resolverla: que dude, que pida tiempo, que se contradiga, pero no que se comporte como el número. ` +
+      `Una señal de rechazo o petición de parar siempre prevalece; respeta también cualquier límite concreto del personaje.`;
 
     // Dificultad de afinidad de ESTA conversación: cuánta resistencia opone al
     // contacto no consentido. Va DESPUÉS del reglamento para que el nivel se lea
@@ -1149,7 +1139,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     const intimacyBlockText =
       intimacyDirective +
       (resistanceLine ? `\n\n${resistanceLine}` : '') +
-      `\nEsto modula tu resistencia al contacto, no tu carácter: lo que la ficha fija sobre el contacto físico sigue mandando sobre lo que diga el nivel, y ningún nivel convierte una ficha cerrada en abierta.`;
+      `\nEl nivel modula la resistencia, no el carácter: lo que la ficha fija sobre el contacto físico sigue mandando.`;
 
     // El reglamento detallado solo entra cuando el turno lo justifica:
     //   · el jugador ha hecho algo físico/sexual (lo detecta el regex del engine), o
@@ -1818,7 +1808,9 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       !narratorMode ? character?.id : null,
     );
     if (varietyBlock) {
-      history.push({ role: 'system', content: varietyBlock });
+      // La regla anti-repetición y los avisos de frase/voz viven juntos: el
+      // guardián de variedad es el dato y la regla es su lectura.
+      history.push({ role: 'system', content: `${varietyBlock}\n\nResponde a ESTA acción, no al resto del contexto: lo que no afecta a lo que ocurre ahora, no entra.` });
       footerCount++;
     }
   }
@@ -1836,17 +1828,12 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     footerCount++;
   }
 
-  // 9d-sexies. Recordatorio OOC — solo cuando el ÚLTIMO mensaje del jugador
-  // contiene una nota entre paréntesis. La convención completa vive en el
-  // prefijo estático (OOC_CONVENTION_BLOCK, más arriba), pero en conversaciones
-  // largas esa instrucción del inicio se diluye frente a todo lo que se ha
-  // añadido desde entonces — igual que ya pasaba con characterCoherencePrompt.
-  // Un recordatorio corto y condicional, pegado al propio mensaje que lo
-  // necesita, sin repetir el bloque entero.
-  if (needsSplit && lastMessage && hasOocNote(lastMessage.content)) {
-    history.push({ role: 'system', content: OOC_REMINDER_BLOCK });
-    footerCount++;
-  }
+  // 9d-sexies. Recordatorio OOC — RETIRADO: el prefijo estático
+  // (OOC_CONVENTION_BLOCK) ya cubre la convención completa, y el recordatorio
+  // duplicado añadía un mensaje de sistema más a la fatiga de directivas del
+  // footer. Con el prompt recortado, la instrucción del prefijo conserva
+  // autoridad sin necesidad de la doble dosis. (La función
+  // hasOocNote sigue viva: el engine la usa para el enrutado de analizadores.)
 
   // 9d-octies. Tiradas de dados cerca de la generación, niveles exigentes
   // (2-3) SIN tirada resuelta por el árbitro: la instrucción de disparo (pide

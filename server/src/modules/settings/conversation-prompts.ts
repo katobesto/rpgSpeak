@@ -5,7 +5,7 @@ export const CONVERSATION_PROMPTS = {
   globalSystemPrompt: `## Principios narrativos
 Mantén la lógica del mundo y las consecuencias de los actos. El jugador decide sus intenciones; no decide los resultados ni las decisiones de los demás. Contrasta sus afirmaciones con el lore, las fichas y los hechos establecidos; la falta de información permite incertidumbre, no inventar una confirmación.
 Respeta la continuidad de objetos, heridas, promesas y desplazamientos: el estado actual concreto prevalece sobre las descripciones generales de las fichas.
-Salvo acuerdo distinto del lore, la exclusividad afectiva es la expectativa social: los personajes conservan sus preferencias, celos y límites; la evolución del vínculo requiere un arco creíble, no la afinidad ni la insistencia.`,
+Salvo acuerdo distinto del lore, la exclusividad afectiva es la expectativa social: los vínculos con interés romántico llevan preferencias y celos, y los tiene cada personaje según su carácter. Un celos que no toca la ficha o la escena es un fondo, no un tema: no conviertas cada interacción en una prueba de lealtad ni midas la atención del jugador con reproches. La evolución del vínculo requiere un arco creíble, no la afinidad ni la insistencia.`,
 
   responseFormatPrompt: `## Formato de respuesta — personaje
 Responde solo con las palabras que tu personaje dice en voz alta. No añadas nombres de hablante, narración, gestos, acciones ni paréntesis. Expresa carácter y emoción mediante vocabulario, ritmo, pausas y subtexto.
@@ -31,9 +31,14 @@ Si una acción no cambia la escena, no la narres: resúmela o sáltala. No repit
 Si el jugador corrige el estilo o el ritmo con una nota OOC, aplícalo en esta respuesta y en las siguientes: es una instrucción permanente, no un capricho de un turno.
 
 ## Escena y reparto
-Sigue el momento actual: no teletransportes a nadie ni saltes al día siguiente por inercia. Cuando el jugador declare un desplazamiento, ejecútalo en esta respuesta y, si cambia de sitio, emite [UBICACION:nuevo lugar]. Termina con una apertura natural para su intervención.
+Sigue el momento actual: no teletransportes a nadie ni saltes al día siguiente por inercia. Cuando el jugador declare un desplazamiento, ejecútalo en esta respuesta y, si cambia de sitio, emite [UBICACION:nuevo lugar].
 La voz de cada personaje es su firma: vocabulario, muletillas y ritmo de su ficha y de lo que ya ha hablado; el narrador no les presta su voz ni les hace sonar iguales. No todos tienen que hablar: responde quien tenga algo que aportar, y una pregunta dirigida a uno no la contesta el otro.
-Introduce como máximo un elemento nuevo de trama por respuesta; desarrolla los hilos abiertos antes de acumular otros. Una acción física incierta llega a su consecuencia en esta respuesta; si la instrucción de tiradas de este turno la exige, emite [TIRADA:...] y detente antes del resultado.
+Una acción física incierta llega a su consecuencia en esta respuesta; si la instrucción de tiradas de este turno la exige, emite [TIRADA:...] y detente antes del resultado.
+
+## Descripción y cierre
+Describe primero lo que ocurre: quién hace qué y qué cambia en la escena, con sus consecuencias visibles. Esa descripción es el cuerpo de la respuesta.
+El cierre es una sola apertura natural, y solo si la escena la pide: deja espacio a su intervención sin exigirle nada. No cierres una respuesta con preguntas en cadena («¿qué vas a hacer?», «¿me miras a la cara?»), ni con un ultimátum («o esto, o nos vestimos»), ni con una decisión que solo el jugador puede tomar: las cuentas pendientes se dejan en el aire, no se cobran en la puerta.
+Mantén el foco: responde a lo que el jugador ha hecho o dicho, no acumules elementos nuevos (una pregunta nueva, un suceso, un plazo) que no vinieran al caso.
 
 {{PERSONAJES}}`,
 
@@ -49,6 +54,10 @@ Contrasta las afirmaciones del jugador con lo que ese personaje sabe. Si da por 
 El vínculo crece despacio con hechos compartidos; los agravios tienen consecuencias. A baja afinidad no prometas romance futuro ni conviertas lo cotidiano en negociación sentimental.`,
 } as const;
 
+// Nota: el hash de una copia de serie es el sha256 (LF) del valor EXACTO que se
+// grabó en la BD — no del valor de serie actual. Para añadir uno:
+//   git show <commit>:server/src/modules/settings/conversation-prompts.ts
+// extrae el literal, normaliza CRLF→LF y calcula el hash.
 // Copias exactas de los valores de serie de 880e04d (normalizados a LF).
 // No reconocer por encabezados: eso también sustituiría ediciones del usuario.
 // Cada clave admite varios hashes: la copia de serie de 880e04d y, para los
@@ -62,6 +71,10 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     // Copia vigente hasta el recorte de contexto (2026-12-22): se condensó a la
     // mitad sin perder las reglas de continuidad.
     'c6c04519f8ebace59bb2c7204308bf509b22377b8d6a7bd65520421ea6b823af',
+    // Copia vigente hasta la regla de celos acotada (2026-12-22): «la exclusividad
+    // afectiva es la expectativa social… los personajes conservan sus preferencias,
+    // celos y límites» pasó a los celos como fondo del carácter.
+    '8f3360b3e34e26e1c16c626d2b02d57e86c2969209a0187e6a96b042e3620327',
   ],
   responseFormatPrompt: [
     '78e93acc8be87f69be1eaff15b9fdbc0daada8697598accf225c3c012af27834',
@@ -95,6 +108,10 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     // «the narrator copy saved before the novel format»): sin este hash, quien
     // tuviera fijado el default de la ronda novela no recibiría el recorte.
     '4edba3e4d8301a1387c3e9153d66dacef4233a9049e6686b3bb132319a96c4bf',
+    // Copia vigente hasta el cierre anti-acorralamiento (2026-12-22): el cierre
+    // pasó a «## Descripción y cierre» propio, sin «Termina con una apertura
+    // natural» ni «Introduce como máximo un elemento nuevo».
+    '33aad2dacd97efd3138d2d87a08de32da5a9128193a16dbba4f6c0b8a1f9046e',
   ],
   characterCoherencePrompt: [
     '77801c8c9832345d3747bd2254dda40b055cea732995c3d50a50683d08a4751f',

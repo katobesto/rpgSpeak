@@ -166,7 +166,7 @@ export function diceRollInstruction(level: number): string | null {
 
   return (
     `## TIRADAS DE DADOS — MARCADOR TÉCNICO OBLIGATORIO — el servidor decide, tú narras\n\n` +
-    `IMPORTANTE: pedir una tirada NO es dejar la respuesta a medias ni romper el ritmo narrativo — es la ÚNICA forma legítima de que el desenlace de una acción arriesgada tenga peso real, en vez de que tú lo decidas por conveniencia. La regla de "toda acción llega a su desenlace en la misma respuesta" queda CUMPLIDA en el momento en que pides la tirada: delegar el resultado en el sistema ES resolver la acción, no es una respuesta incompleta.\n\n` +
+    `Pedir una tirada ES resolver la acción: detente en el momento de tensión y el sistema devolverá el resultado.\n\n` +
     `${policy}` +
     ` Al final de tu respuesta, en línea propia:\n` +
     `[TIRADA:Quién|Atributo|CD|qué se está intentando, en pocas palabras]\n` +
