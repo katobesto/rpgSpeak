@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bzComfy</title>
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=22" />
 </head>
 <body>
   <div class="app">
@@ -53,6 +53,34 @@
               <span class="label-hint">protege el acceso desde rpgSpeak / VPS</span>
             </label>
             <input id="api-token" type="password" placeholder="Deja vacío para deshabilitar auth (solo desarrollo)" autocomplete="off" />
+          </div>
+
+          <div class="settings-divider"></div>
+          <p class="settings-section-title">LLM (retoque de prompts)</p>
+
+          <div class="field">
+            <label for="llm-url">
+              URL compatible con OpenAI
+              <span class="label-hint">incluye <code>/v1</code> · p. ej. <code>https://api.openai.com/v1</code></span>
+            </label>
+            <input id="llm-url" type="text" placeholder="https://api.openai.com/v1" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="llm-apikey">Clave de API <span class="label-hint">vacía si tu servidor no la pide</span></label>
+            <input id="llm-apikey" type="password" placeholder="sk-…" autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="llm-model">
+              Modelo
+              <button id="llm-models-btn" class="btn-detect" title="Leer los modelos disponibles del proveedor">Cargar modelos</button>
+            </label>
+            <div class="select-wrap">
+              <select id="llm-model">
+                <option value="">Sin modelos</option>
+              </select>
+            </div>
           </div>
 
           <div class="settings-divider"></div>
@@ -303,6 +331,12 @@
       <div id="image-info" class="image-info hidden">
         <span id="image-filename" class="image-filename"></span>
         <span id="image-dimensions" class="image-dimensions"></span>
+        <button id="retouch-btn" class="btn-download" title="Conversar con la IA para mejorar el prompt de esta imagen">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+          Retocar
+        </button>
         <button id="fullscreen-btn" class="btn-download" title="Pantalla completa">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
@@ -339,13 +373,148 @@
     </main>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=25"></script>
 
   <!-- Floating streaming preview – esquina inferior derecha -->
   <div id="stream-float" class="stream-float hidden">
     <img id="stream-float-img" alt="Vista previa en vivo" />
     <div class="stream-float-bar">
       <span class="live-dot"></span>LIVE
+    </div>
+  </div>
+
+  <!-- ── Modal de retoque: minichat con el LLM sobre la imagen ─────────── -->
+  <div id="retouch-modal" class="rt-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rt-title">
+    <div class="rt-panel">
+
+      <header class="rt-header">
+        <span id="rt-title" class="rt-title">Retocar imagen</span>
+        <button id="rt-x-btn" class="rt-x" title="Cerrar" aria-label="Cerrar">✕</button>
+      </header>
+
+      <div class="rt-body">
+
+        <!-- Imagen y prompt -->
+        <section class="rt-left">
+          <div class="rt-image">
+            <img id="rt-img" alt="Imagen actual" draggable="false" />
+            <button id="rt-fullscreen-btn" class="rt-fullscreen-btn" title="Ver a pantalla completa (zoom y arrastre)"
+              aria-label="Ver a pantalla completa">⤢</button>
+          </div>
+
+          <div class="rt-teach-row">
+            <button id="rt-teach-btn" class="rt-btn" aria-pressed="false"
+              title="Prepara esta imagen para enviarla al modelo con tu comentario">
+              👁 Enseñar
+            </button>
+            <button id="rt-reset-prompt-btn" class="rt-link hidden">↺ Volver al prompt de esta imagen</button>
+          </div>
+
+          <label class="rt-label" id="rt-prompt-label" for="rt-prompt">Prompt de la imagen</label>
+          <textarea id="rt-prompt" rows="8" spellcheck="false"
+            placeholder="El prompt que quieres mejorar. El modelo lo mantiene en inglés."></textarea>
+
+          <!-- Generador: workflow en línea y el resto de ajustes en su ventana -->
+          <div class="rt-gen-row">
+            <label class="rt-gen-field">
+              <span class="rt-label">Workflow</span>
+              <div class="select-wrap">
+                <select id="rt-workflow-select" data-opt="workflow"></select>
+              </div>
+            </label>
+            <button id="rt-opts-btn" class="rt-btn rt-opts-open" title="Modelo, resolución, LoRAs, pasos…">
+              ⚙ Opciones
+              <span id="rt-opts-count" class="rt-badge hidden">0</span>
+            </button>
+          </div>
+          <p id="rt-edit-hint" class="rt-hint rt-edit-hint hidden"></p>
+
+          <div id="rt-progress" class="rt-progress hidden" role="status">
+            <div class="rt-progress-row">
+              <span class="rt-spinner"></span>
+              <span id="rt-progress-label" class="rt-progress-label">Generando…</span>
+              <span id="rt-progress-pct" class="rt-progress-pct"></span>
+            </div>
+            <div class="rt-progress-track"><div id="rt-progress-fill" class="rt-progress-fill"></div></div>
+          </div>
+
+          <p id="rt-gen-error" class="rt-error hidden" role="alert"></p>
+        </section>
+
+        <!-- Conversación -->
+        <section class="rt-right">
+          <div class="rt-chat-head">
+            <span>Conversación sobre la imagen</span>
+            <button id="rt-clear-btn" class="rt-link hidden">🗑 Empezar de cero</button>
+          </div>
+
+          <div id="rt-messages" class="rt-messages" aria-live="polite"></div>
+
+          <p id="rt-error" class="rt-error hidden" role="alert"></p>
+
+          <div class="rt-compose">
+            <div id="rt-pending" class="rt-pending hidden">
+              <img id="rt-pending-img" alt="Imagen preparada para enviar" />
+              <span class="rt-pending-text">La imagen se enviará con tu mensaje. Añade tu comentario o pulsa enviar.</span>
+              <button id="rt-pending-remove" class="rt-pending-x" title="Quitar la imagen" aria-label="Quitar la imagen">✕</button>
+            </div>
+
+            <div class="rt-input-row">
+              <textarea id="rt-draft" rows="2" maxlength="4000"
+                placeholder="P. ej. «que sea de noche» o «¿qué le falta?»"></textarea>
+              <button id="rt-send-btn" class="rt-btn rt-primary rt-send" title="Enviar" aria-label="Enviar">➤</button>
+            </div>
+
+            <div class="rt-agent-row">
+              <button id="rt-agent-btn" class="rt-btn"
+                title="El modelo mira la imagen, adapta el prompt y vuelve a generar hasta conseguir el objetivo de la caja de texto">
+                🤖 Intentar agéntico
+              </button>
+              <label class="rt-agent-turns" for="rt-agent-turns">
+                Intentos
+                <select id="rt-agent-turns"></select>
+              </label>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="rt-footer">
+        <button id="rt-cancel-btn" class="rt-btn rt-danger hidden">Cancelar</button>
+        <button id="rt-close-btn" class="rt-btn">Cerrar</button>
+        <button id="rt-generate-btn" class="rt-btn rt-primary">🎨 Generar imagen</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ── Visor a pantalla completa del retoque (zoom con rueda, arrastre) ── -->
+  <div id="rt-lightbox" class="rt-lightbox hidden" role="dialog" aria-modal="true" aria-label="Imagen a pantalla completa">
+    <div class="rt-lightbox-bar">
+      <span id="rt-lightbox-name" class="rt-lightbox-name"></span>
+      <div class="rt-lightbox-actions">
+        <button id="rt-lightbox-reset-btn" class="rt-lightbox-btn" title="Restablecer zoom (doble clic)">↺</button>
+        <button id="rt-lightbox-download-btn" class="rt-lightbox-btn" title="Descargar">⬇</button>
+        <button id="rt-lightbox-close-btn" class="rt-lightbox-btn" title="Cerrar (Esc)">✕</button>
+      </div>
+    </div>
+    <div id="rt-lightbox-wrap" class="rt-lightbox-wrap">
+      <img id="rt-lightbox-img" alt="Imagen a pantalla completa" draggable="false" />
+    </div>
+    <span class="rt-lightbox-hint">Rueda: zoom · Arrastrar: mover · Doble clic: restablecer</span>
+  </div>
+
+  <!-- ── Modal de ajustes del generador (los que dependen del workflow) ──── -->
+  <div id="rt-opts-modal" class="rt-overlay rt-overlay-top hidden" role="dialog" aria-modal="true" aria-labelledby="rt-opts-title">
+    <div class="rt-opts-panel">
+      <header class="rt-header">
+        <span id="rt-opts-title" class="rt-title">Ajustes del generador</span>
+        <button id="rt-opts-x-btn" class="rt-x" title="Cerrar" aria-label="Cerrar">✕</button>
+      </header>
+      <div id="rt-opts-body" class="rt-opts-body"></div>
+      <footer class="rt-footer">
+        <button id="rt-opts-reset-btn" class="rt-btn">↺ Restablecer</button>
+        <button id="rt-opts-close-btn" class="rt-btn rt-primary">Listo</button>
+      </footer>
     </div>
   </div>
 

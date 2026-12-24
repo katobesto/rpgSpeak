@@ -7,10 +7,12 @@ import { randomUUID } from 'crypto'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import * as Users from './users.js'
+import { chatCompletionStream, listModels } from './llm.js'
+import { RetouchError, runRetouchTurn, validateRetouchInput } from './retouch-chat.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-const PORT = 2500
+const PORT = Number(process.env.PORT) || 2500
 const WORKFLOWS_DIR = path.resolve(__dirname, '../data/comfy-workflows')
 const CONFIG_FILE   = path.join(__dirname, 'config.json')
 
@@ -20,6 +22,10 @@ const config = {
   comfyDir:      '',
   comfyStartCmd: 'python main.py --preview-method latent2rgb',
   apiToken:      process.env.BZCOMFY_TOKEN || '',
+  // LLM compatible con la API de OpenAI: lo usa la ventana de «Retocar»
+  llmUrl:        process.env.BZCOMFY_LLM_URL   || '',
+  llmApiKey:     process.env.BZCOMFY_LLM_KEY   || '',
+  llmModel:      process.env.BZCOMFY_LLM_MODEL || '',
 }
 
 async function persistConfig() {
@@ -33,6 +39,9 @@ try {
   if (saved.comfyDir)      config.comfyDir      = saved.comfyDir
   if (saved.comfyStartCmd) config.comfyStartCmd = saved.comfyStartCmd
   if (saved.apiToken != null) config.apiToken   = saved.apiToken
+  if (saved.llmUrl)           config.llmUrl     = saved.llmUrl
+  if (saved.llmApiKey != null) config.llmApiKey = saved.llmApiKey
+  if (saved.llmModel)         config.llmModel   = saved.llmModel
 } catch {}
 
 const app = express()
@@ -534,21 +543,96 @@ function formatLabel(id) {
 
 // Read / update runtime config — solo admin con sesión: expone el apiToken y permite
 // cambiar el comando que ejecuta /api/launch. El apiToken de rpgSpeak (role 'api') no entra.
-app.get('/api/config', requireAdmin, (_req, res) => res.json({
+const configPayload = () => ({
   comfyUrl:      config.comfyUrl,
   comfyDir:      config.comfyDir,
   comfyStartCmd: config.comfyStartCmd,
   apiToken:      config.apiToken,
-}))
+  llmUrl:        config.llmUrl,
+  llmApiKey:     config.llmApiKey,
+  llmModel:      config.llmModel,
+})
+
+app.get('/api/config', requireAdmin, (_req, res) => res.json(configPayload()))
 
 app.put('/api/config', requireAdmin, async (req, res) => {
-  const { comfyUrl, comfyDir, comfyStartCmd, apiToken } = req.body
+  const { comfyUrl, comfyDir, comfyStartCmd, apiToken, llmUrl, llmApiKey, llmModel } = req.body || {}
   if (typeof comfyUrl      === 'string' && comfyUrl.trim())      config.comfyUrl      = comfyUrl.trim().replace(/\/$/, '')
   if (typeof comfyDir      === 'string')                          config.comfyDir      = comfyDir.trim()
   if (typeof comfyStartCmd === 'string' && comfyStartCmd.trim()) config.comfyStartCmd = comfyStartCmd.trim()
   if (typeof apiToken      === 'string')                          config.apiToken      = apiToken.trim()
+  if (typeof llmUrl        === 'string')                          config.llmUrl        = llmUrl.trim().replace(/\/+$/, '')
+  if (typeof llmApiKey     === 'string')                          config.llmApiKey     = llmApiKey.trim()
+  if (typeof llmModel      === 'string')                          config.llmModel      = llmModel.trim()
   await persistConfig()
-  res.json({ comfyUrl: config.comfyUrl, comfyDir: config.comfyDir, comfyStartCmd: config.comfyStartCmd, apiToken: config.apiToken })
+  res.json(configPayload())
+})
+
+// ── LLM (retoque de prompts) ────────────────────────────────────────────────
+// Modelos disponibles del proveedor configurado. Solo admin: usa la clave guardada.
+app.get('/api/llm/models', requireAdmin, async (_req, res) => {
+  try {
+    const models = await listModels({ baseUrl: config.llmUrl, apiKey: config.llmApiKey })
+    res.json({ models })
+  } catch (err) {
+    res.status(502).json({ error: err.message })
+  }
+})
+
+/** Llama al modelo en streaming: el pensamiento y la respuesta llegan según se generan. */
+const runLlmStream = (messages, temperature, hooks = {}) => chatCompletionStream({
+  baseUrl:  config.llmUrl,
+  apiKey:   config.llmApiKey,
+  model:    config.llmModel,
+  messages,
+  temperature,
+  ...hooks,
+})
+
+// Un turno del minichat de «Retocar»: el LLM responde en español y, si el turno lo
+// pide, actualiza el prompt de la imagen (en inglés). No genera ninguna imagen.
+// La conversación la guarda el navegador y viaja en `history` (sin estado en servidor).
+//
+// Responde por SSE para poder enseñar el avance: etapa (pensando / escribiendo /
+// ajustando el prompt / repasando), razonamiento y texto según llega, y al final
+// `done` con la conversación entera (o `error`).
+app.post('/api/retouch/chat', async (req, res) => {
+  const input = { ...(req.body || {}), sceneNote: 'The image is generated with ComfyUI through the bzComfy interface.' }
+
+  // La validación va antes de abrir el flujo: así un mensaje vacío sigue siendo un 400 normal
+  try {
+    validateRetouchInput(input)
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message })
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-cache, no-transform')
+  res.setHeader('Connection', 'keep-alive')
+  res.setHeader('X-Accel-Buffering', 'no')
+  res.flushHeaders?.()
+
+  let open = true
+  const send = (event) => {
+    if (!open) return
+    try { res.write(`data: ${JSON.stringify(event)}\n\n`) } catch { open = false }
+  }
+  // Latido para que ningún proxy corte una respuesta larga mientras el modelo piensa
+  const heartbeat = setInterval(() => { if (open) { try { res.write(': ping\n\n') } catch { open = false } } }, 15_000)
+  // Ojo: el «close» del cliente es el de la RESPUESTA. El de la petición salta en cuanto
+  // se termina de leer el cuerpo del POST, y silenciaría todos los eventos siguientes.
+  res.on('close', () => { open = false })
+
+  try {
+    const { chat } = await runRetouchTurn(input, runLlmStream, send)
+    send({ type: 'done', chat })
+  } catch (err) {
+    const message = err instanceof RetouchError ? err.message : (err?.message || 'Error del LLM')
+    send({ type: 'error', message, status: err?.status || 502 })
+  } finally {
+    clearInterval(heartbeat)
+    if (open) { try { res.end() } catch { /* el cliente ya se fue */ } }
+  }
 })
 
 const PLATFORM = process.platform   // 'darwin' | 'win32' | 'linux'
