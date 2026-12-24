@@ -1144,6 +1144,22 @@ function connectSSE(promptId) {
   }
 }
 
+// Las imágenes se descargan en paralelo y una intermedia puede llegar después de la
+// final: solo se muestra la última que se pidió.
+let imageRequestSeq = 0
+
+function fetchAndShowImage(img) {
+  const seq = ++imageRequestSeq
+  const url =
+    `/api/image?filename=${encodeURIComponent(img.filename)}` +
+    `&subfolder=${encodeURIComponent(img.subfolder || '')}` +
+    `&type=${encodeURIComponent(img.type || 'output')}`
+  return apiFetch(url)
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob() })
+    .then(blob => { if (seq === imageRequestSeq) showImage(URL.createObjectURL(blob), false, img.filename) })
+    .catch(err => { if (seq === imageRequestSeq) throw err })
+}
+
 function handleEvent({ type, data }) {
   switch (type) {
     case 'progress':
@@ -1187,13 +1203,7 @@ function handleEvent({ type, data }) {
       // while we haven't yet identified the definitive final image.
       // This prevents the compare node (runs after final save) from showing.
       if (!state.pendingFinalLocked) {
-        const url =
-          `/api/image?filename=${encodeURIComponent(img.filename)}` +
-          `&subfolder=${encodeURIComponent(img.subfolder || '')}` +
-          `&type=${encodeURIComponent(img.type || 'output')}`
-        apiFetch(url)
-          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob() })
-          .then(blob => showImage(URL.createObjectURL(blob), false, img.filename))
+        fetchAndShowImage(img)
           .catch(err => showStatus(`Error cargando imagen: ${err.message}`, 'error'))
       }
       break
@@ -1205,13 +1215,7 @@ function handleEvent({ type, data }) {
       // Fetch the definitive final image exactly once — no race conditions.
       if (state.pendingFinalImage) {
         const img = state.pendingFinalImage
-        const url =
-          `/api/image?filename=${encodeURIComponent(img.filename)}` +
-          `&subfolder=${encodeURIComponent(img.subfolder || '')}` +
-          `&type=${encodeURIComponent(img.type || 'output')}`
-        apiFetch(url)
-          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob() })
-          .then(blob => showImage(URL.createObjectURL(blob), false, img.filename))
+        fetchAndShowImage(img)
           .catch(err => showStatus(`Error cargando imagen final: ${err.message}`, 'error'))
       }
       finishGeneration()
@@ -1281,6 +1285,7 @@ function clearStatus() {
 }
 
 function resetViewer() {
+  imageRequestSeq++  // descarta descargas pendientes de la generación anterior
   const img = el('result-img')
   img.className = 'hidden'
   img.src = ''

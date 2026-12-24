@@ -386,6 +386,38 @@ function buildNodeMap(workflow) {
   )
 }
 
+// Nodo cuya imagen es el resultado definitivo del workflow. El nombre del archivo
+// no basta: un flujo 4K puede guardar la imagen base y la escalada con el mismo
+// prefijo, y el orden en que ComfyUI ejecuta los nodos de salida no está garantizado.
+//   1. `finalNodeId` del _meta.json
+//   2. nodo Save* con "final" en su prefijo o título
+//   3. el nodo Save* con más nodos por detrás (la escalada depende de la base)
+function detectFinalNode(workflow, meta) {
+  if (meta?.finalNodeId && workflow[meta.finalNodeId]) return String(meta.finalNodeId)
+
+  const saves = Object.keys(workflow).filter(id => /^Save.*Image/i.test(workflow[id]?.class_type ?? ''))
+  if (saves.length === 0) return null
+
+  const countAncestors = id => {
+    const seen = new Set()
+    const pending = [id]
+    while (pending.length > 0) {
+      for (const input of Object.values(workflow[pending.pop()]?.inputs ?? {})) {
+        if (!Array.isArray(input) || !workflow[input[0]] || seen.has(input[0])) continue
+        seen.add(input[0])
+        pending.push(input[0])
+      }
+    }
+    return seen.size
+  }
+  const named = saves.filter(id =>
+    /^final/i.test(String(workflow[id].inputs?.filename_prefix ?? '')) ||
+    /final/i.test(workflow[id]._meta?.title ?? ''))
+  return (named.length > 0 ? named : saves)
+    .map(id => ({ id, depth: countAncestors(id) }))
+    .sort((a, b) => b.depth - a.depth)[0].id
+}
+
 async function loadMeta(name) {
   try {
     return JSON.parse(await readFile(path.join(WORKFLOWS_DIR, `${name}_meta.json`), 'utf-8'))
@@ -714,6 +746,7 @@ app.post('/api/generate', async (req, res) => {
 
     const { positiveNodeId, negativeNodeId } = detectPromptNodes(workflow, meta)
     const nodeMap = buildNodeMap(workflow)
+    const finalNodeId = detectFinalNode(workflow, meta)
     const promptRequired = meta?.promptRequired ?? !!positiveNodeId
 
     if (promptRequired && !prompt?.trim()) {
@@ -975,9 +1008,7 @@ app.post('/api/generate', async (req, res) => {
         case 'executed':
           if (msg.data.output?.images?.length > 0) {
             const imgs = msg.data.output.images
-            // Mark as final if any output filename starts with "final" (SaveImage filename_prefix).
-            // This is detected synchronously from the WS stream — no async history fetch needed.
-            const isFinal = imgs.some(img => img.filename?.toLowerCase().startsWith('final'))
+            const isFinal = String(msg.data.node) === finalNodeId
             console.log(`[bzComfy] Prompt ${prompt_id}: node ${msg.data.node} → ${imgs.length} image(s), final=${isFinal}`)
             push('images', { images: imgs, final: isFinal || undefined })
           }

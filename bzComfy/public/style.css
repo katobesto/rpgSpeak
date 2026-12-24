@@ -502,10 +502,11 @@ textarea { resize: vertical; line-height: 1.55; }
   border: 1.5px dashed var(--border2); border-radius: 7px; pointer-events: none;
 }
 
-/* min-width/height: 0 — without this, the image's native pixel size becomes
-   its automatic flex-item minimum size and can force .image-wrap to grow to
-   match it before the JS transform scales it down to fit. */
-#result-img { width: auto; height: auto; max-width: none; max-height: none; min-width: 0; min-height: 0; border-radius: 6px; display: block; transform-origin: 50% 50%; will-change: transform; }
+/* Fuera del flujo (absolute): como elemento flex, el navegador encogía la imagen al
+   ancho del visor antes de aplicar el zoom, y se perdía la resolución real. Así se
+   maqueta a su tamaño nativo sin agrandar .image-wrap, que la centra y la recorta.
+   Sin will-change: el navegador reutilizaría la versión reducida al hacer zoom. */
+#result-img { position: absolute; width: auto; height: auto; max-width: none; max-height: none; border-radius: 6px; display: block; transform-origin: 50% 50%; }
 
 .image-info {
   display: flex; align-items: center; justify-content: center; gap: 10px;
@@ -940,6 +941,9 @@ textarea { resize: vertical; line-height: 1.55; }
     flex: none;
     padding: 12px;
   }
+
+  /* La imagen no ocupa sitio en el flujo: sin altura propia el visor quedaría a 0 */
+  .image-wrap { flex: none; height: 70vh; height: 70svh; }
 
   .image-wrap.fullscreen {
     height: 100vh;
