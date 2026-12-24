@@ -19,7 +19,6 @@ import { createImageProvider } from '../../core/image/image-provider.factory.js'
 import { generateWithOptionalReference, imageOptionsSchema } from '../../core/image/image-options.js';
 import type { ImageProgressEvent, ImageProvider } from '../../core/image/image-provider.interface.js';
 import { DYNAMISM_BLOCK } from '../../core/image/dynamism-block.js';
-import { assertNoSexualizedMinors } from '../../core/image/minor-safety.js';
 import { buildRetouchEdit, buildRetouchMessages, mergeChanges, parseRetouchEdit, parseRetouchReply } from '../../core/image/retouch-chat.js';
 import { getUserById } from '../auth/auth.service.js';
 import { MemoryRepository } from '../../core/memory/memory.repository.js';
@@ -735,8 +734,6 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
         }
       }
     }
-
-    assertNoSexualizedMinors(`${content}\n${edited.prompt ?? prompt}`);
 
     const answer: ImageChatEntry = {
       role: 'assistant',
