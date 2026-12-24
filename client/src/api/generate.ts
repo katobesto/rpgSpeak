@@ -1,8 +1,10 @@
 import { api, getAuthHeader } from './client.ts';
-import type { BackgroundImage, ConversationBackground, Conversation } from '@rpgspeak/shared';
+import type { BackgroundImage, ConversationBackground, Conversation, ImageGenOptions } from '@rpgspeak/shared';
 
 export type SceneImageSseEvent =
   | { type: 'status';        message: string }
+  /** Prompt que ha escrito el LLM al retocar una imagen */
+  | { type: 'prompt';        prompt: string }
   | { type: 'node';          nodeId: string; nodeName: string }
   | { type: 'progress';      value: number; max: number }
   | { type: 'latentPreview'; dataUrl: string }
@@ -12,19 +14,14 @@ export type SceneImageSseEvent =
 
 /** Opens an SSE stream for scene-image generation. Returns a cleanup function. */
 export function streamSceneImage(
-  body: {
+  body: ImageGenOptions & {
     conversationId: string;
     messageId: string;
-    workflowName?: string;
     customPrompt?: string;
+    /** Cambios que el LLM aplica a `customPrompt` antes de generar */
+    retouchInstructions?: string;
     useFaceReference?: boolean;
     referenceCharId?: string;
-    loraName?: string;
-    loraStrength?: number;
-    megapixel?: string;
-    aspectRatio?: string;
-    baseModel?: string;
-    powerLoraUpdates?: Array<{ key: string; on: boolean; strength?: number }>;
   },
   onEvent: (evt: SceneImageSseEvent) => void,
 ): () => void {

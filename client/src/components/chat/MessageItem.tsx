@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { Copy, Edit2, RefreshCw, Trash2, Check, Bug, X, Pin, Volume2, VolumeX, Loader, Wand2, Image as ImageIcon, Zap, ChevronDown, RotateCcw, Rewind, Play, Square, Pause, Download, Share2, Upload, Brain, AlertTriangle, Dices } from 'lucide-react';
+import { Copy, Edit2, RefreshCw, Trash2, Check, Bug, X, Pin, Volume2, VolumeX, Loader, Wand2, Image as ImageIcon, Zap, ChevronDown, RotateCcw, Rewind, Play, Square, Pause, Download, Share2, Upload, Brain, AlertTriangle, Dices, Paintbrush } from 'lucide-react';
 import type { Message, ChatMessage } from '@rpgspeak/shared';
 import { matchCharacterName } from '@rpgspeak/shared';
 import { Avatar } from '../ui/Avatar.tsx';
@@ -13,6 +13,7 @@ import { useChatStore } from '../../stores/chat.store.ts';
 import { useUiStore } from '../../stores/ui.store.ts';
 import { useAuthStore } from '../../stores/auth.store.ts';
 import { SceneDebugModal } from './SceneDebugModal.tsx';
+import { RetouchImageModal } from './RetouchImageModal.tsx';
 
 import { useTtsStore } from '../../stores/tts.store.ts';
 import { useLightboxStore } from '../../stores/lightbox.store.ts';
@@ -66,6 +67,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
 
   const [showScenePanel,  setShowScenePanel]  = useState(false);
   const [showSceneDebug,  setShowSceneDebug]  = useState(false);
+  const [retouching,      setRetouching]      = useState<{ url: string; description?: string } | null>(null);
   const [editablePrompt,  setEditablePrompt]  = useState('');
   const [generatingScene, setGeneratingScene] = useState(false);
   const [uploadingScene,  setUploadingScene]  = useState(false);
@@ -315,6 +317,19 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
       setSceneError(err instanceof Error ? err.message : 'Error desconocido');
     } finally {
       setGeneratingScene(false);
+    }
+  }
+
+  // La lista se lee del servidor: la imagen pudo cambiar (previa → 4K) mientras se generaba
+  async function reloadSceneImages() {
+    try {
+      const { metadata } = await messagesApi.get(message.id);
+      const current = useChatStore.getState().messages.find((m) => m.id === message.id);
+      updateMessage(message.id, {
+        metadata: { ...(current?.metadata ?? {}), sceneImages: metadata?.sceneImages },
+      });
+    } catch {
+      setSceneError('La imagen se ha guardado, pero no se pudo mostrar. Recarga la conversación.');
     }
   }
 
@@ -619,35 +634,46 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
             {/* Thumbnail strip */}
             <div className="flex flex-wrap gap-2">
               {sceneImages.map((img, idx) => (
-                <div
-                  key={img.url}
-                  className="relative rounded-lg overflow-hidden border border-border flex-shrink-0"
-                  style={{ width: sceneImages.length === 1 ? '100%' : '120px', aspectRatio: sceneImages.length === 1 ? 'auto' : '1' }}
-                >
-                  <img
-                    src={img.url}
-                    alt={`Imagen de escena ${idx + 1}`}
-                    className="w-full h-full object-cover block"
-                    style={{ cursor: img.pending ? 'default' : 'zoom-in' }}
-                    onClick={() => !img.pending && openLightbox(img.url, `Imagen de escena ${idx + 1}`)}
-                  />
-                  {img.pending && (
-                    <div className="absolute inset-0 flex items-center justify-center"
-                      style={{ background: 'rgba(0,0,0,0.45)' }}>
-                      <div className="flex flex-col items-center gap-1">
-                        <Loader size={16} className="animate-spin text-white" />
-                        <span className="text-[9px] text-white font-medium">4K…</span>
+                <div key={img.url} className="flex-shrink-0" style={{ width: sceneImages.length === 1 ? '100%' : '120px' }}>
+                  <div
+                    className="relative rounded-lg overflow-hidden border border-border"
+                    style={{ aspectRatio: sceneImages.length === 1 ? 'auto' : '1' }}
+                  >
+                    <img
+                      src={img.url}
+                      alt={`Imagen de escena ${idx + 1}`}
+                      className="w-full h-full object-cover block"
+                      style={{ cursor: img.pending ? 'default' : 'zoom-in' }}
+                      onClick={() => !img.pending && openLightbox(img.url, `Imagen de escena ${idx + 1}`)}
+                    />
+                    {img.pending && (
+                      <div className="absolute inset-0 flex items-center justify-center"
+                        style={{ background: 'rgba(0,0,0,0.45)' }}>
+                        <div className="flex flex-col items-center gap-1">
+                          <Loader size={16} className="animate-spin text-white" />
+                          <span className="text-[9px] text-white font-medium">4K…</span>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  {!img.pending && (
+                    )}
+                    {!img.pending && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleDeleteSceneImage(img.url); }}
+                        className="absolute top-1 right-1 rounded-full p-1 text-white hover:bg-red-500 transition-colors"
+                        style={{ background: 'rgba(0,0,0,0.55)' }}
+                        title="Eliminar imagen"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                  {/* Las imágenes subidas a mano no tienen prompt que retocar */}
+                  {!img.pending && img.description && (
                     <button
-                      onClick={(e) => { e.stopPropagation(); handleDeleteSceneImage(img.url); }}
-                      className="absolute top-1 right-1 rounded-full p-1 text-white hover:bg-red-500 transition-colors"
-                      style={{ background: 'rgba(0,0,0,0.55)' }}
-                      title="Eliminar imagen"
+                      onClick={() => setRetouching(img)}
+                      title="Cambiar algo de esta imagen y generar una nueva"
+                      className="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-text-muted hover:text-text-primary transition-colors"
                     >
-                      <X size={11} />
+                      <Paintbrush size={11} /> Retocar
                     </button>
                   )}
                 </div>
@@ -719,6 +745,17 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
                 setRewinding(false);
               }
             }}
+          />
+        )}
+
+        {retouching && activeConversation?.id && (
+          <RetouchImageModal
+            conversationId={activeConversation.id}
+            messageId={message.id}
+            image={retouching}
+            characters={groupCharacters ?? []}
+            onSaved={reloadSceneImages}
+            onClose={() => setRetouching(null)}
           />
         )}
 

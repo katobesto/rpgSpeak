@@ -6,20 +6,33 @@ import { settingsApi } from '../api/settings.ts';
 export type ImageOptionValues = Omit<ImageGenOptions, 'workflowName'>;
 
 /**
- * Workflow de bzComfy elegido y sus opciones. Solo se guardan los valores que el
+ * Workflow elegido y sus opciones. Por defecto solo con bzComfy; `includeLocal` añade
+ * los del ComfyUI local, que admiten menos opciones. Solo se guardan los valores que el
  * usuario cambia, por workflow: lo demás lo decide el propio workflow, y al volver
  * a uno anterior se recuperan sus ajustes.
  */
-export function useImageWorkflow(active: boolean) {
+export function useImageWorkflow(active: boolean, { includeLocal = false } = {}) {
   const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get, enabled: active });
-  const available = settings?.imageProvider === 'bzcomfy';
+  const isBzComfy = settings?.imageProvider === 'bzcomfy';
+  const isLocal = includeLocal && settings?.imageProvider === 'comfyui';
+  const available = isBzComfy || isLocal;
 
-  const { data: workflows = [], isLoading, error } = useQuery<BzWorkflow[]>({
-    queryKey: ['bzcomfy-workflows'],
-    queryFn: settingsApi.bzComfyWorkflows,
+  const { data: listed = [], isLoading, error } = useQuery<BzWorkflow[]>({
+    queryKey: [isLocal ? 'comfyui-workflows' : 'bzcomfy-workflows'],
+    queryFn: isLocal ? settingsApi.comfyUiWorkflows : settingsApi.bzComfyWorkflows,
     enabled: active && available,
     staleTime: 60_000,
   });
+  const { data: localResolutions } = useQuery({
+    queryKey: ['comfyui-resolution-options'],
+    queryFn: settingsApi.comfyUiResolutionOptions,
+    enabled: active && isLocal && listed.some((w) => w.hasResolutionControl),
+    staleTime: 5 * 60_000,
+  });
+  // La lista de LoRAs es de bzComfy, y las resoluciones locales llegan aparte
+  const workflows = isLocal
+    ? listed.map((w) => ({ ...w, hasLora: false, resolutionOptions: localResolutions ?? null }))
+    : listed;
 
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [byWorkflow, setByWorkflow] = useState<Record<string, ImageOptionValues>>({});

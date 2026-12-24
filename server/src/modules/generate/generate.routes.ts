@@ -19,6 +19,7 @@ import { createImageProvider } from '../../core/image/image-provider.factory.js'
 import { generateWithOptionalReference, imageOptionsSchema } from '../../core/image/image-options.js';
 import type { ImageProgressEvent, ImageProvider } from '../../core/image/image-provider.interface.js';
 import { DYNAMISM_BLOCK } from '../../core/image/dynamism-block.js';
+import { buildRetouchPrompt, cleanRetouchedPrompt } from '../../core/image/retouch-prompt.js';
 import { getUserById } from '../auth/auth.service.js';
 import { MemoryRepository } from '../../core/memory/memory.repository.js';
 
@@ -67,6 +68,24 @@ async function requireReferenceAvatar(
     throw new ValidationError(`Imagen de avatar no encontrada en disco: ${avatarUrl}`);
   }
   return avatarDiskPath;
+}
+
+/** Llama al modelo predeterminado con un único prompt y devuelve su texto. */
+async function runDefaultLlm(prompt: string): Promise<string> {
+  const settings = new SettingsService();
+  const provRepo = new ProviderRepository();
+  const providerId = settings.get('defaultProviderId') as string | null;
+  const providerRecord = providerId ? provRepo.findById(providerId) : provRepo.findAll()[0] ?? null;
+  if (!providerRecord) {
+    throw new ValidationError('No hay ningún provider configurado. Configura uno en Settings → Providers.');
+  }
+  const response = await createProvider(providerRecord).generate({
+    messages: [{ role: 'user', content: prompt }],
+    model: (settings.get('defaultModelId') as string | null) ?? '',
+    temperature: 0.7,
+    stream: false,
+  });
+  return response.content.trim();
 }
 
 /** Reenvía el progreso del proveedor con los nombres de evento que espera el chat. */
@@ -617,29 +636,7 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
       prompt: z.string().min(1),
     }).parse(req.body);
 
-    const provRepo = new ProviderRepository();
-    const settings = new SettingsService();
-
-    const defaultProviderId = settings.get('defaultProviderId') as string | null;
-    const defaultModelId    = settings.get('defaultModelId')    as string | null;
-
-    const providerRecord = defaultProviderId
-      ? provRepo.findById(defaultProviderId)
-      : provRepo.findAll()[0] ?? null;
-
-    if (!providerRecord) {
-      throw new ValidationError('No hay ningún provider configurado. Configura uno en Settings → Providers.');
-    }
-
-    const llm = createProvider(providerRecord);
-    const llmResponse = await llm.generate({
-      messages:    [{ role: 'user', content: prompt }],
-      model:       defaultModelId ?? '',
-      stream:      false,
-      temperature: 0.7,
-    });
-
-    return reply.send({ success: true, data: { result: llmResponse.content.trim() } });
+    return reply.send({ success: true, data: { result: await runDefaultLlm(prompt) } });
   });
 
   // ── POST /generate/analyze ───────────────────────────────────────────────
@@ -924,16 +921,18 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
   // ── POST /generate/scene-image-sse ────────────────────────────────────────
   // Like scene-image but streams SSE events with real-time ComfyUI progress.
-  // Events: status | progress | preview | done | error
+  // Events: status | prompt (retoque) | progress | preview | done | error
   app.post('/scene-image-sse', async (req, reply) => {
     const {
-      conversationId, messageId, customPrompt,
+      conversationId, messageId, customPrompt, retouchInstructions,
       useFaceReference = false, referenceCharId,
       ...imageOptions
     } = imageOptionsSchema.extend({
       conversationId:   z.string(),
       messageId:        z.string(),
       customPrompt:     z.string().optional(),
+      // Con customPrompt como base, el LLM lo reescribe aplicando estos cambios
+      retouchInstructions: z.string().max(4000).optional(),
       useFaceReference: z.boolean().optional(),
       referenceCharId:  z.string().optional(),
     }).parse(req.body);
@@ -953,7 +952,6 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
     try {
       const msgRepo  = new MessageRepository();
-      const provRepo = new ProviderRepository();
       const settings = new SettingsService();
 
       const message = msgRepo.findById(messageId);
@@ -961,29 +959,19 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
       // ── Step 1: build image prompt ───────────────────────────────────────
       let sceneDescription: string;
-      if (customPrompt?.trim()) {
-        sceneDescription = customPrompt.trim();
+      const basePrompt = customPrompt?.trim();
+      const changes = retouchInstructions?.trim();
+      if (basePrompt && changes) {
+        send({ type: 'status', message: 'Reescribiendo el prompt…' });
+        sceneDescription = cleanRetouchedPrompt(await runDefaultLlm(buildRetouchPrompt(basePrompt, changes)));
+        if (!sceneDescription) throw new Error('El modelo no ha devuelto un prompt. Prueba de nuevo o cambia las instrucciones.');
+        send({ type: 'prompt', prompt: sceneDescription });
+      } else if (basePrompt) {
+        sceneDescription = basePrompt;
       } else {
         send({ type: 'status', message: 'Describiendo la escena…' });
         const userId = (req as any).authUser?.userId as string | undefined;
-        const scenePrompt = await buildScenePromptText(conversationId, messageId, userId);
-        const defaultProviderId = settings.get('defaultProviderId') as string | null;
-        const defaultModelId    = settings.get('defaultModelId')    as string | null;
-        const providerRecord = defaultProviderId
-          ? provRepo.findById(defaultProviderId)
-          : provRepo.findAll()[0] ?? null;
-        if (!providerRecord) {
-          send({ type: 'error', message: 'No hay provider configurado' });
-          reply.raw.end(); return;
-        }
-        const llm = createProvider(providerRecord);
-        const llmResponse = await llm.generate({
-          messages: [{ role: 'user', content: scenePrompt }],
-          model: defaultModelId ?? '',
-          temperature: 0.7,
-          stream: false,
-        });
-        sceneDescription = llmResponse.content.trim();
+        sceneDescription = await runDefaultLlm(await buildScenePromptText(conversationId, messageId, userId));
       }
 
       signal.throwIfAborted();
