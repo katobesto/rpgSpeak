@@ -169,7 +169,7 @@ export function GroupPanel({
                           className="flex items-center gap-2 p-2 rounded-lg"
                           style={{ background: 'var(--surface-2)' }}
                         >
-                          <Avatar name={c.name} src={c.avatar} size="xs" expandable />
+                          <Avatar name={c.name} src={c.avatar} size="xs" expandable character={c} />
                           <span className="flex-1 text-xs text-text-primary truncate">{c.name}</span>
                           {/* Affinity controls */}
                           <div className="flex items-center gap-1 flex-shrink-0">
@@ -257,7 +257,7 @@ export function GroupPanel({
                         key={c.id}
                         className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-white/4 transition-colors"
                       >
-                        <Avatar name={c.name} src={c.avatar} size="xs" expandable />
+                        <Avatar name={c.name} src={c.avatar} size="xs" expandable character={c} />
                         <span className="flex-1 text-xs text-text-secondary truncate">{c.name}</span>
                         <button
                           onClick={() => addCharacter(c.id)}
