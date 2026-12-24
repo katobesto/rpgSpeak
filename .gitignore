@@ -45,3 +45,7 @@ data/*.db.bak-*
 .claude/settings.local.json
 /memory/
 qa-tmp/
+
+# bzComfy: token, comando de arranque y hashes de contraseñas (el repo es público)
+bzComfy/config.json
+bzComfy/users.json
