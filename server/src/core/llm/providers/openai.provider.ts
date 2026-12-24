@@ -19,6 +19,9 @@ interface RawModelEntry {
   pricing?: { prompt?: string; completion?: string };
   top_provider?: { context_length?: number; max_completion_tokens?: number; is_moderated?: boolean };
   supported_parameters?: string[];
+  /** Splash y otros servidores locales declaran aquí si el modelo piensa y qué
+   *  esfuerzos acepta: { thinks: true, efforts: ['low','high','xhigh'], default: 'high' }. */
+  reasoning?: { thinks?: boolean; efforts?: string[]; default?: string };
 }
 
 /** Precio por millón de tokens desde el precio-por-token (string) de OpenRouter. */
@@ -40,7 +43,9 @@ function parseModelEntry(m: RawModelEntry): ProviderModel {
     promptPricePerM:     pricePerMillion(m.pricing?.prompt),
     completionPricePerM: pricePerMillion(m.pricing?.completion),
     maxCompletionTokens: top.max_completion_tokens,
-    supportsReasoning:   supported.includes('reasoning') ? true : undefined,
+    supportsReasoning:   supported.includes('reasoning') || m.reasoning?.thinks === true ? true : undefined,
+    reasoningEfforts:    Array.isArray(m.reasoning?.efforts) && m.reasoning!.efforts!.length > 0 ? m.reasoning!.efforts : undefined,
+    reasoningDefault:    typeof m.reasoning?.default === 'string' ? m.reasoning.default : undefined,
     inputModalities:     Array.isArray(arch.input_modalities) ? arch.input_modalities : undefined,
     tokenizer:           arch.tokenizer,
     // OpenRouter no expone owned_by: el proveedor va en el prefijo del id
@@ -70,6 +75,47 @@ function effortFamily(model: string | undefined): { allowed: ReasoningEffort[]; 
   if (/deepseek/i.test(id)) return { allowed: ['high', 'max'], default: 'high' };
   if (/qwen/i.test(id))     return { allowed: ['none', 'low', 'medium', 'xhigh'], default: 'xhigh' };
   return { allowed: ['low', 'medium', 'high'], default: 'high' };
+}
+
+// ── Capacidades declaradas por el servidor ──────────────────────────────────
+// La heurística por nombre (effortFamily) se equivocaba con servidores que sí
+// declaran lo que aceptan: Splash anuncia para Qwen 4 `efforts: low/high/xhigh,
+// default high`, pero «qwen» en el nombre recortaba a none/low/medium/xhigh, así
+// que un 'high' configurado se convertía en silencio en 'xhigh' (el máximo) y un
+// 'medium' se habría enviado aunque el servidor no lo declara. Cuando /models
+// trae `reasoning`, eso manda; la heurística queda solo como respaldo.
+//
+// Caché por URL base (los providers se instancian en cada llamada). Un fallo
+// se cachea un minuto para no añadir latencia a cada turno.
+interface ModelCaps { thinks: boolean; efforts?: ReasoningEffort[]; default?: ReasoningEffort }
+const CAPS_TTL_MS = 10 * 60_000;
+const CAPS_FAIL_TTL_MS = 60_000;
+const capsCache = new Map<string, { at: number; ttl: number; models: Map<string, ModelCaps> }>();
+const EFFORTS: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const asEffort = (v: unknown): v is ReasoningEffort => typeof v === 'string' && (EFFORTS as string[]).includes(v);
+
+function capsFromModels(models: ProviderModel[]): Map<string, ModelCaps> {
+  const map = new Map<string, ModelCaps>();
+  for (const m of models) {
+    const efforts = m.reasoningEfforts?.filter(asEffort);
+    if (!m.supportsReasoning && !efforts?.length) continue;
+    map.set(m.id, {
+      thinks: m.supportsReasoning === true,
+      efforts: efforts?.length ? efforts : undefined,
+      default: asEffort(m.reasoningDefault) ? m.reasoningDefault : undefined,
+    });
+  }
+  return map;
+}
+
+/** Conjunto de esfuerzos válidos: lo que declara el servidor o, si no declara
+ *  nada, la familia deducida del nombre. Exportada para los tests. */
+export function effortPolicy(model: string | undefined, caps?: ModelCaps): { allowed: ReasoningEffort[]; default: ReasoningEffort } {
+  if (caps?.efforts?.length) {
+    const def = caps.default && caps.efforts.includes(caps.default) ? caps.default : caps.efforts[caps.efforts.length - 1];
+    return { allowed: caps.efforts, default: def };
+  }
+  return effortFamily(model);
 }
 
 // Compatible with OpenAI, LM Studio, OpenRouter, and any OpenAI-compatible API
@@ -104,7 +150,24 @@ export class OpenAIProvider implements LLMProvider {
     return normalizeStrictTemplateMessages(messages);
   }
 
-  private buildBody(request: GenerateRequest, stream: boolean) {
+  /** Capacidades de razonamiento del modelo según /models (cacheadas). */
+  private async modelCaps(model: string | undefined): Promise<ModelCaps | undefined> {
+    if (!model) return undefined;
+    const key = this.baseUrl;
+    const hit = capsCache.get(key);
+    if (hit && Date.now() - hit.at < hit.ttl) return hit.models.get(model);
+    try {
+      const models = await this.fetchModels(3_000);
+      const map = capsFromModels(models);
+      capsCache.set(key, { at: Date.now(), ttl: CAPS_TTL_MS, models: map });
+      return map.get(model);
+    } catch {
+      capsCache.set(key, { at: Date.now(), ttl: CAPS_FAIL_TTL_MS, models: new Map() });
+      return undefined;
+    }
+  }
+
+  private buildBody(request: GenerateRequest, stream: boolean, caps?: ModelCaps) {
     const reasoning = request.reasoning?.enabled;
     // Los modelos híbridos de DeepSeek (p.ej. deepseek-v4-flash) tienen el thinking
     // activado por defecto en su API si el campo se omite — no basta con no enviar
@@ -116,7 +179,7 @@ export class OpenAIProvider implements LLMProvider {
     // Esfuerzo recortado al conjunto que la familia del modelo reporta como
     // válido (ver effortFamily) — evita errores 4xx/5xx en servidores que no
     // reconocen el valor guardado (p.ej. 'max' en Qwen).
-    const family = effortFamily(request.model);
+    const family = effortPolicy(request.model, caps);
     const configuredEffort = request.reasoning?.effort;
     const safeEffort =
       configuredEffort && family.allowed.includes(configuredEffort)
@@ -155,9 +218,10 @@ export class OpenAIProvider implements LLMProvider {
       ...(reasoning
         ? { ...(isDeepSeek ? { thinking: { type: 'enabled' } } : {}), reasoning_effort: safeEffort }
         : isDeepSeek ? { thinking: { type: 'disabled' } }
-        // Qwen híbrido (p.ej. qwen3.8-flash-next) piensa por defecto: omitir el
+        // Qwen híbrido (p.ej. qwen3.8-flash-next) y cualquier modelo que el
+        // servidor declare como pensante piensan por defecto: omitir el
         // parámetro NO desactiva el thinking. Hay que mandar effort 'none'.
-        : /qwen/i.test(request.model ?? '') ? { reasoning_effort: 'none' }
+        : caps?.thinks || /qwen/i.test(request.model ?? '') ? { reasoning_effort: 'none' }
         : {}),
     };
   }
@@ -166,7 +230,7 @@ export class OpenAIProvider implements LLMProvider {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: this.headers,
-      body: JSON.stringify(this.buildBody(request, false)),
+      body: JSON.stringify(this.buildBody(request, false, await this.modelCaps(request.model))),
       // No timeout: generation can take as long as the model needs.
     });
 
@@ -228,7 +292,7 @@ export class OpenAIProvider implements LLMProvider {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: this.headers,
-      body: JSON.stringify(this.buildBody(request, true)),
+      body: JSON.stringify(this.buildBody(request, true, await this.modelCaps(request.model))),
     });
 
     if (!res.ok || !res.body) {
@@ -354,9 +418,15 @@ export class OpenAIProvider implements LLMProvider {
   }
 
   async listModels(): Promise<ProviderModel[]> {
+    const models = await this.fetchModels(10_000);
+    capsCache.set(this.baseUrl, { at: Date.now(), ttl: CAPS_TTL_MS, models: capsFromModels(models) });
+    return models;
+  }
+
+  private async fetchModels(timeoutMs: number): Promise<ProviderModel[]> {
     const res = await fetch(`${this.baseUrl}/models`, {
       headers: this.headers,
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status === 401 || res.status === 403) {
       throw new ProviderError(

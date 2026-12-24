@@ -569,6 +569,12 @@ export interface ProviderModel {
   maxCompletionTokens?: number;
   /** El modelo admite razonamiento/thinking (supported_parameters incluye "reasoning"). */
   supportsReasoning?: boolean;
+  /** Valores de `reasoning_effort` que el servidor declara para este modelo
+   *  (p.ej. Splash: `reasoning.efforts`). Si existe, manda sobre la heurística
+   *  por nombre de modelo. */
+  reasoningEfforts?: string[];
+  /** Esfuerzo por defecto que declara el servidor (`reasoning.default`). */
+  reasoningDefault?: string;
   /** Modalidades de entrada, p.ej. ["text","image"] (architecture.input_modalities). */
   inputModalities?: string[];
   /** Tokenizer / familia del modelo (architecture.tokenizer). */

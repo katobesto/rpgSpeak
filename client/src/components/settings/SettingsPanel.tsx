@@ -12,7 +12,7 @@ import { Input, Textarea } from '../ui/Input.tsx';
 import { Plus, Trash2, RefreshCw, Check, X, Volume2, Wifi, Download, CheckCircle2, Play, Square, Loader, LogOut, Users, Shield, UserCircle, RotateCcw, AlertCircle, BarChart2, Zap, Camera, Sparkles, Wand2, FlaskConical, Upload, Link2, BookOpen, Pencil, DatabaseBackup, HardDriveDownload, HardDriveUpload, TriangleAlert, Search, Brain, ChevronUp, ChevronDown, ListFilter } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { backupApi } from '../../api/backup.ts';
-import type { Provider, CreateProviderDto, AppSettings, TtsSettings, TtsVoice, BzWorkflow, ProviderModel, Story } from '@rpgspeak/shared';
+import type { Provider, CreateProviderDto, UpdateProviderDto, AppSettings, TtsSettings, TtsVoice, BzWorkflow, ProviderModel, Story } from '@rpgspeak/shared';
 import { useUiStore } from '../../stores/ui.store.ts';
 import { useAuthStore } from '../../stores/auth.store.ts';
 import { conversationsApi } from '../../api/conversations.ts';
@@ -36,7 +36,17 @@ const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   low: 'Bajo (low)', medium: 'Medio (medium)', high: 'Alto (high)',
   xhigh: 'Muy alto (xhigh)', max: 'Máximo (max)',
 };
-function effortFamily(modelId: string | null): { allowed: ReasoningEffort[]; default: ReasoningEffort } {
+// Si el servidor declara los esfuerzos del modelo en /models (p.ej. Splash),
+// mandan ellos; la familia por nombre es solo el respaldo. Misma regla que el
+// servidor (effortPolicy en openai.provider.ts).
+function effortFamily(modelId: string | null, declared?: ProviderModel): { allowed: ReasoningEffort[]; default: ReasoningEffort } {
+  const known = (v: string): v is ReasoningEffort => v in EFFORT_LABELS;
+  const efforts = declared?.reasoningEfforts?.filter(known);
+  if (efforts?.length) {
+    const def = declared?.reasoningDefault && known(declared.reasoningDefault) && efforts.includes(declared.reasoningDefault)
+      ? declared.reasoningDefault : efforts[efforts.length - 1];
+    return { allowed: efforts, default: def };
+  }
   const id = modelId ?? '';
   if (/deepseek/i.test(id)) return { allowed: ['high', 'max'], default: 'high' };
   if (/qwen/i.test(id))     return { allowed: ['none', 'low', 'medium', 'xhigh'], default: 'xhigh' };
@@ -100,8 +110,16 @@ export function SettingsPanel() {
     setDraft((d) => d ? { ...d, [key]: value } : d);
   }
 
-  // Esfuerzos válidos para el modelo por defecto seleccionado
-  const effortFam = effortFamily(draft?.defaultModelId ?? null);
+  // Esfuerzos válidos para el modelo por defecto seleccionado: los que declara
+  // su servidor si los declara, si no la familia deducida del nombre.
+  const { data: defaultProviderModels } = useQuery({
+    queryKey: ['provider-models', draft?.defaultProviderId],
+    queryFn: () => providersApi.listModels(draft!.defaultProviderId!),
+    enabled: Boolean(draft?.defaultProviderId),
+    staleTime: 5 * 60_000,
+  });
+  const declaredModel = defaultProviderModels?.find((m) => m.id === draft?.defaultModelId);
+  const effortFam = effortFamily(draft?.defaultModelId ?? null, declaredModel);
 
   // Si el esfuerzo guardado no es válido para la familia del modelo (p.ej.
   // 'max' con Qwen, que solo acepta low/medium/xhigh), corregirlo en el draft
@@ -110,7 +128,7 @@ export function SettingsPanel() {
     if (!draft?.reasoningEnabled) return;
     const eff = draft.reasoningEffort;
     if (!eff || !effortFam.allowed.includes(eff)) update('reasoningEffort', effortFam.default);
-  }, [draft?.defaultModelId, draft?.reasoningEnabled]);
+  }, [draft?.defaultModelId, draft?.reasoningEnabled, declaredModel]);
 
   // Save a subset of draft keys to the server
   function save(keys: (keyof AppSettings)[]) {
@@ -321,8 +339,10 @@ export function SettingsPanel() {
                           ))}
                         </select>
                         <p className="text-[10px] text-text-muted mt-1 leading-relaxed">
-                          Los niveles disponibles son los que reporta la familia del modelo por defecto
-                          (DeepSeek: high/max · Qwen: none/low/medium/xhigh · resto: low/medium/high).
+                          {declaredModel?.reasoningEfforts?.length
+                            ? <>Niveles declarados por el servidor para este modelo{declaredModel.reasoningDefault ? <> (por defecto: {declaredModel.reasoningDefault})</> : null}.</>
+                            : <>Niveles deducidos de la familia del modelo por defecto
+                              (DeepSeek: high/max · Qwen: none/low/medium/xhigh · resto: low/medium/high).</>}
                           Si cambias de modelo, el esfuerzo se ajusta automáticamente al equivalente válido.
                         </p>
                       </div>
@@ -2575,9 +2595,47 @@ function ProvidersSection({ providers }: { providers: Provider[] }) {
 }
 
 function ProviderRow({ provider, onDelete }: { provider: Provider; onDelete: () => void }) {
+  const qc = useQueryClient();
   const [validating, setValidating] = useState(false);
   const [valid, setValid] = useState<boolean | null>(null);
   const [validError, setValidError] = useState<string | null>(null);
+
+  // ── Edición en línea ───────────────────────────────────────────────────────
+  // La clave API nunca se precarga en el formulario: campo vacío = se conserva
+  // la guardada; «Quitar clave» la borra. Así editar la URL no obliga a volver
+  // a teclear (ni a mostrar) la clave.
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ name: provider.name, type: provider.type, baseUrl: provider.baseUrl, isEnabled: provider.isEnabled });
+  const [newKey, setNewKey] = useState('');
+  const [clearKey, setClearKey] = useState(false);
+
+  function startEdit() {
+    setForm({ name: provider.name, type: provider.type, baseUrl: provider.baseUrl, isEnabled: provider.isEnabled });
+    setNewKey('');
+    setClearKey(false);
+    save.reset();
+    setEditing(true);
+  }
+
+  const save = useMutation({
+    mutationFn: () => {
+      const patch: UpdateProviderDto = {};
+      if (form.name.trim() !== provider.name) patch.name = form.name.trim();
+      if (form.type !== provider.type) patch.type = form.type;
+      if (form.baseUrl.trim() !== provider.baseUrl) patch.baseUrl = form.baseUrl.trim();
+      if (form.isEnabled !== provider.isEnabled) patch.isEnabled = form.isEnabled;
+      if (clearKey) patch.apiKey = null;
+      else if (newKey.trim()) patch.apiKey = newKey.trim();
+      return providersApi.update(provider.id, patch);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['providers'] });
+      qc.invalidateQueries({ queryKey: ['provider-models', provider.id] });
+      setValid(null);
+      setValidError(null);
+      setEditing(false);
+    },
+  });
 
   async function validate() {
     setValidating(true);
@@ -2614,6 +2672,11 @@ function ProviderRow({ provider, onDelete }: { provider: Provider; onDelete: () 
             title="Probar conexión">
             <RefreshCw size={13} className={validating ? 'animate-spin' : ''} />
           </button>
+          <button onClick={() => (editing ? setEditing(false) : startEdit())}
+            className={`p-1.5 rounded hover:bg-white/8 transition-colors ${editing ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
+            title="Editar">
+            <Pencil size={13} />
+          </button>
           <button onClick={onDelete}
             className="p-1.5 rounded hover:bg-red-500/10 text-text-muted hover:text-red-400 transition-colors"
             title="Eliminar">
@@ -2621,6 +2684,53 @@ function ProviderRow({ provider, onDelete }: { provider: Provider; onDelete: () 
           </button>
         </div>
       </div>
+      {editing && (
+        <div className="px-4 py-3 border-t border-border space-y-3" style={{ background: 'var(--surface-3)' }}>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Nombre" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-text-secondary">Tipo</label>
+              <select
+                value={form.type}
+                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as Provider['type'] }))}
+                className="rounded-lg px-3 py-2 text-sm bg-surface-1 border border-border text-text-primary focus:outline-none focus:ring-1 focus:ring-accent"
+              >
+                {PROVIDER_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <Input label="URL base" value={form.baseUrl} onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))} placeholder="http://localhost:11434" />
+          <div className="space-y-1.5">
+            <Input
+              label={provider.apiKey ? 'API Key (guardada — déjala vacía para conservarla)' : 'API Key (opcional)'}
+              value={newKey}
+              onChange={(e) => { setNewKey(e.target.value); if (e.target.value) setClearKey(false); }}
+              type="password"
+              placeholder={provider.apiKey ? '••••••••' : 'sk-...'}
+              disabled={clearKey}
+            />
+            {provider.apiKey && (
+              <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
+                <input type="checkbox" checked={clearKey} onChange={(e) => { setClearKey(e.target.checked); if (e.target.checked) setNewKey(''); }} />
+                Quitar la clave guardada
+              </label>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer">
+            <input type="checkbox" checked={form.isEnabled} onChange={(e) => setForm((f) => ({ ...f, isEnabled: e.target.checked }))} />
+            Activado
+          </label>
+          {save.error && (
+            <p className="text-[11px] text-red-400">{save.error instanceof Error ? save.error.message : 'No se pudo guardar'}</p>
+          )}
+          <div className="flex gap-2 justify-end">
+            <Button variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancelar</Button>
+            <Button size="sm" onClick={() => save.mutate()} loading={save.isPending}
+              disabled={!form.name.trim() || !form.baseUrl.trim()}>Guardar</Button>
+          </div>
+        </div>
+      )}
+
       {/* Error detail shown below the row after a failed validate */}
       {validError && (
         <div className="px-4 py-2 border-t border-border flex items-start gap-2"

@@ -154,3 +154,13 @@ test('Ollama folds footer systems into the last user message (strict HF template
   assert.equal(msgs.at(-1)?.role, 'user');
   assert.match(msgs.at(-1)!.content, /Afinidad: 55[\s\S]*Ubicación: taberna[\s\S]*Sigue/);
 });
+
+test('server-declared reasoning efforts override the name-based family', async () => {
+  const { effortPolicy } = await import('../src/core/llm/providers/openai.provider.js');
+  // Splash declara para Qwen 4: low/high/xhigh, default high. La heurística por
+  // nombre («qwen» → none/low/medium/xhigh) convertía 'high' en 'xhigh'.
+  const declared = effortPolicy('qwen4-35b-a3b', { thinks: true, efforts: ['low', 'high', 'xhigh'], default: 'high' });
+  assert.deepEqual(declared, { allowed: ['low', 'high', 'xhigh'], default: 'high' });
+  // Sin declaración, se mantiene la familia por nombre.
+  assert.deepEqual(effortPolicy('qwen4-35b-a3b'), { allowed: ['none', 'low', 'medium', 'xhigh'], default: 'xhigh' });
+});
