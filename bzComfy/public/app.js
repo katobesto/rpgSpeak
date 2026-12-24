@@ -1189,6 +1189,10 @@ function handleEvent({ type, data }) {
       showImage(data.image, true)
       break
 
+    case 'warning':
+      showStatus(data.message, 'error')
+      break
+
     case 'images': {
       state.lastActivityTime = Date.now()
       console.log(`[bzComfy] Image received: ${data.final ? 'FINAL' : 'intermediate'} (${data.images.length} image(s))`)

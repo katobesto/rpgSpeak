@@ -361,6 +361,35 @@ async function loadModelOptions(control) {
   return options
 }
 
+// Un workflow exportado en un Mac lleva device "mps" y uno de NVIDIA "cuda:0". Si el
+// equipo que ejecuta no ofrece ese valor, ComfyUI descarta la rama entera (p.ej. el
+// escalado 4K) y devuelve solo la imagen base. Se cambia por la GPU que sí ofrezca.
+async function adaptDevices(workflow) {
+  const isGpu = v => typeof v === 'string' && /^(cuda|mps|xpu)(:\d+)?$/.test(v)
+  const infoByClass = new Map()
+  for (const [id, node] of Object.entries(workflow)) {
+    for (const input of ['device', 'offload_device']) {
+      const current = node.inputs?.[input]
+      if (!isGpu(current)) continue
+      try {
+        const cls = node.class_type
+        if (!infoByClass.has(cls)) {
+          const r = await fetch(`${config.comfyUrl}/object_info/${encodeURIComponent(cls)}`)
+          infoByClass.set(cls, r.ok ? (await r.json())?.[cls]?.input : null)
+        }
+        const info = infoByClass.get(cls)
+        const spec = info?.required?.[input] ?? info?.optional?.[input]
+        const options = Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options
+        if (!Array.isArray(options) || options.includes(current)) continue
+        const gpu = options.find(isGpu)
+        if (!gpu) continue
+        console.log(`[bzComfy] Nodo ${id} (${cls}): ${input} ${current} → ${gpu}`)
+        node.inputs[input] = gpu
+      } catch { /* sin object_info se envía tal cual; ComfyUI dirá si no es válido */ }
+    }
+  }
+}
+
 function detectSamplerStepsControl(workflow, meta) {
   const control = meta?.samplerStepsControl
   if (!control?.nodeId || !control?.input) return null
@@ -930,6 +959,8 @@ app.post('/api/generate', async (req, res) => {
       }
     }
 
+    await adaptDevices(workflow)
+
     const clientId = crypto.randomUUID()
 
     // Connect WS before submitting so we don't miss early events
@@ -964,7 +995,7 @@ app.post('/api/generate', async (req, res) => {
       return res.status(500).json({ error: `ComfyUI: ${detail}` })
     }
 
-    const { prompt_id } = await submitRes.json()
+    const { prompt_id, node_errors: nodeErrors } = await submitRes.json()
 
     const session = { events: [], listeners: new Set(), nodeMap }
     genSessions.set(prompt_id, session)
@@ -973,6 +1004,17 @@ app.post('/api/generate', async (req, res) => {
       const event = { type, data }
       session.events.push(event)
       for (const fn of session.listeners) fn(event)
+    }
+
+    // ComfyUI acepta el prompt aunque alguna rama no sea válida: la omite y sigue con
+    // el resto. Si la omitida es la del nodo final, hay que decirlo.
+    const finalError = Object.values(nodeErrors ?? {})
+      .find(e => e.dependent_outputs?.map(String).includes(finalNodeId))
+    if (finalError) {
+      const reason = (finalError.errors ?? []).map(e => [e.message, e.details].filter(Boolean).join(': ')).join('; ')
+      const message = `ComfyUI ha omitido la imagen final; solo saldrá la intermedia. ${finalError.class_type}: ${reason}`
+      console.error(`[bzComfy] Prompt ${prompt_id}: ${message}`)
+      push('warning', { message })
     }
 
     ws.on('message', (data, isBinary) => {
