@@ -53,8 +53,8 @@ export interface BuildContextOptions {
   affinitySystemPrompt?: string;
   responseFormatPrompt?: string;  // character mode: response format instruction
   narratorPrompt?: string;        // narrator mode: full narrator instructions; use {{PERSONAJES}}
-  characterCoherencePrompt?: string;  // directiva de coherencia inyectada junto al mensaje del usuario (footer)
-  livingWorldPrompt?: string;         // directiva de "mundo vivo"/teoría de la mente (footer, incondicional)
+  characterCoherencePrompt?: string;  // directiva de coherencia (prefijo estático, solo con afinidades)
+  livingWorldPrompt?: string;         // directiva de "mundo vivo"/teoría de la mente (prefijo estático, incondicional)
   fastLlmEnabled?: boolean;   // when true, skip affinity tag instructions (fast LLM handles it)
   memoryInjectionPrompt?: string; // template with {{MEMORIAS}} — injected just before last user message
   // Context index injection
@@ -322,6 +322,12 @@ function setsEqual(a: Set<string>, b: Set<string>): boolean {
   return true;
 }
 
+/** Primeras palabras de una escena, sin marcas de formato, para citarla. */
+function sceneOpening(content: string): string {
+  const plain = content.replace(/\[[A-ZÁÉÍÓÚÑ_]+:[^\]]*\]/g, '').replace(/[*_#>]/g, '').replace(/\s+/g, ' ').trim();
+  return plain.split(' ').slice(0, 8).join(' ').replace(/[.,;:—–-]+$/, '');
+}
+
 /** Construye el bloque «Fronteras de conocimiento» para modo narrador a partir de
  *  la ventana de historial vivo. `windowStartIndex` es el índice absoluto (en toda
  *  la conversación) del primer mensaje de la ventana, para etiquetar [Mensajes a–b]. */
@@ -333,7 +339,7 @@ function buildPresenceLedgerBlock(
   if (knownChars.length < 2) return null; // sin varios personajes no hay fuga cruzada
   const regexes = knownChars.map((c) => ({ id: c.id, re: nameMentionRegex(c.name) }));
 
-  interface Scene { from: number; to: number; present: Set<string>; }
+  interface Scene { from: number; to: number; present: Set<string>; opening: string; }
   const scenes: Scene[] = [];
 
   let i = 0;
@@ -359,7 +365,7 @@ function buildPresenceLedgerBlock(
         if (prev && prev.to === from - 1 && setsEqual(prev.present, present)) {
           prev.to = to;
         } else {
-          scenes.push({ from, to, present });
+          scenes.push({ from, to, present, opening: sceneOpening(assistant.content) });
         }
       }
     }
@@ -372,13 +378,15 @@ function buildPresenceLedgerBlock(
   const lines = recent.map((s) => {
     const present = knownChars.filter((c) => s.present.has(c.id)).map((c) => c.name);
     const absent  = knownChars.filter((c) => !s.present.has(c.id)).map((c) => c.name);
-    return `- [Mensajes ${s.from + 1}–${s.to + 1}] Presentes (además del jugador): ${present.join(', ')}. ` +
-           `Ausentes: ${absent.join(', ')} — NO conocen nada de lo ocurrido en esta escena.`;
+    return `- La escena que empieza «${s.opening}…»: ${absent.join(', ')} no estaba${absent.length > 1 ? 'n' : ''} (solo ${present.join(', ')}).`;
   });
 
+  // Antes cada escena se etiquetaba «[Mensajes 525–530]», pero el historial
+  // que ve el modelo no lleva números: no podía saber de qué escena se
+  // hablaba. Ahora se cita el arranque de la escena, que sí está a la vista.
   return (
-    `## Fronteras de conocimiento — quién presenció qué escena reciente\n` +
-    `Un personaje AUSENTE de una escena no sabe NADA de lo que pasó en ella.\n\n` +
+    `## Quién no estuvo en las escenas recientes\n` +
+    `Un personaje ausente no sabe nada de esa escena: no la menciona ni cambia su trato por ella.\n` +
     lines.join('\n')
   );
 }
@@ -410,6 +418,12 @@ export const HISTORY_ATTRIBUTION_NOTE =
 // emocional lo normal es emitir ±1/±2; omitir queda para turnos triviales.
 // Antes ("si nada relevante cambió, NO pongas etiqueta") el modelo casi nunca
 // la emitía y la relación quedaba congelada.
+//
+// Dieta del prompt: la calibración pasa al prefijo estático (se cachea una vez
+// en vez de recalcularse cada turno tras el historial) y se comprime de ~565 a
+// ~170 tok. La SINTAXIS sigue junto al punto de generación, en la línea de
+// marcadores del ancla de escena (buildMarkersLine): lo que se diluye al
+// alejarse es el recordatorio de emitir, no la calibración.
 /**
  * Dificultad de afinidad: cuánto le cuesta al personaje OPONER resistencia al
  * contacto físico no consentido. Vive en `conversation.metadata`
@@ -435,14 +449,13 @@ export const AFFINITY_RESISTANCE_DIRECTIVES: ReadonlyArray<string> = [
 ];
 
 export const AFFINITY_SELF_REPORT_INSTRUCTION =
-  `## ACTUALIZACIÓN DE AFINIDAD — MARCADOR TÉCNICO OBLIGATORIO\n` +
-  `Al FINAL de tu respuesta visible, en una línea propia:\n` +
-  `[AFINIDAD:NombreExacto:+N]   (usa -N si empeora)\n` +
-  `- La etiqueta NO es diálogo ni narración: el sistema la extrae y la BORRA antes de mostrar tu respuesta.\n` +
-  `- Turno con carga emocional real → lo normal es ±1 o ±2. Momento significativo (confianza real, ayuda genuina) → +3 a +5. Hecho excepcional (salvar la vida, sacrificio, confesión correspondida) → +6 a +10. Negativos simétricos.\n` +
-  `- Omite la etiqueta solo en turnos triviales (saludos, logística, preguntas neutras).\n` +
-  `- Nombre EXACTO; una etiqueta por personaje presente en la escena. NUNCA un personaje ausente. No menciones la etiqueta en la narrativa.\n` +
-  `- Una disculpa del jugador NO baja la afinidad: como mucho la mantiene. Solo un hecho nuevo la baja.`;
+  `## Afinidad — cómo registrarla\n` +
+  `La relación solo evoluciona si emites [AFINIDAD:NombreExacto:+N] (o -N) en su propia línea, después del último párrafo visible. ` +
+  `Es un marcador técnico que el sistema borra antes de mostrar la respuesta: No la limitan la regla de formato ni las de no verbalizar sentimientos.\n` +
+  `- En un turno con carga emocional real (ayuda, confianza, humor cómplice, roce, decepción, conflicto) lo normal es emitir ±1 o ±2; ` +
+  `+3 a +5 por un momento significativo; +6 a +10 solo por algo excepcional (salvar una vida, una confesión correspondida). Negativos simétricos. Omítela en turnos triviales.\n` +
+  `- Una etiqueta por personaje afectado y presente: NUNCA un personaje ausente.\n` +
+  `- Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad: si el jugador se disculpa, la etiqueta no puede ser negativa.`;
 
 // ── Muerte del jugador — modo "Regreso después de la muerte" ─────────────────
 //
@@ -625,58 +638,38 @@ export function buildVarietyBlock(
 // acumulando asuntos nuevos.
 const THREADS_MAX_INJECTED = 6;
 
-function buildThreadsBlock(threads: NarrativeThread[], currentIndex: number, hiddenByRelevance = 0): string {
-  // ANTES: con threads.length === 0 esta función devolvía null y el bloque
-  // entero (incluido el REGISTRO DE HILOS de abajo, que es la única
-  // instrucción de CÓMO abrir uno) desaparecía del prompt. Resultado: el
-  // modelo nunca veía la etiqueta [HILO_ABIERTO:...] hasta que ya existiera
-  // un hilo — imposible de arrancar. Ahora el bloque (y sus instrucciones)
-  // se inyecta SIEMPRE; solo cambia si lista hilos reales o explica que
-  // todavía no hay ninguno.
+/** Guía estática de hilos (prefijo cacheable). Antes viajaba entera en el
+ *  footer cada turno (~400 tok), incluso con cero hilos abiertos. La sintaxis se
+ *  recuerda en la línea de marcadores del ancla de escena. */
+export const THREADS_GUIDE =
+  `## Hilos narrativos\n` +
+  `Un hilo es algo que la historia YA dejó pendiente en lo narrado: una promesa, una deuda, una pregunta sin respuesta. Regístralo; no lo fabriques para tener algo que registrar. ` +
+  `No hay que tocarlos todos en cada respuesta, pero ninguno se evapora: cuando la escena dé pie, deja que uno vuelva por su propio peso. ` +
+  `Un hilo se cierra cuando la historia lo gana, no porque convenga cerrarlo.\n` +
+  `Regístralos con marcadores técnicos en línea propia (el sistema los borra):\n` +
+  `[HILO_ABIERTO:título corto|qué queda pendiente, en una frase|importancia 1-10] — solo si queda algo abierto de verdad; una charla cualquiera no abre hilo.\n` +
+  `[HILO_CERRADO:título del hilo] — solo si tu respuesta lo resuelve.`;
+
+function buildThreadsBlock(threads: NarrativeThread[], currentIndex: number, hiddenByRelevance = 0): string | null {
   const shown = threads.slice(0, THREADS_MAX_INJECTED);
   const lines = shown.map((t) => {
     const age = Math.max(0, currentIndex - t.openedAtIndex);
     const ageLabel =
-      age >= 60 ? ` ⚠ SIN RESOLVER DESDE HACE ${age} MENSAJES — ya va siendo hora` :
+      age >= 60 ? ` — sin resolver desde hace ${age} mensajes: retómalo en cuanto la escena dé pie` :
       age >= 25 ? ` (abierto hace ${age} mensajes)` :
                   '';
     return `- «${t.title}» [importancia ${t.importance}/10]${ageLabel}\n  ${t.description}`;
   });
 
   const overflow = threads.length - shown.length;
-  const overflowNote = overflow > 0
-    ? `\n\n(Hay ${overflow} hilo(s) abierto(s) más, de menor importancia, que no se listan aquí.)`
-    : '';
+  const notes: string[] = [];
+  if (overflow > 0) notes.push(`(Hay ${overflow} hilo(s) abierto(s) más, de menor importancia.)`);
   // Hilos que existen pero no conectan con la acción actual (filtrados por
-  // relevancia): se avisa de su existencia sin listarlos, para que el modelo
-  // no los traiga este turno.
-  const hiddenNote = hiddenByRelevance > 0
-    ? `\n\n(Hay ${hiddenByRelevance} hilo(s) abierto(s) más que NO conectan con la acción actual: no los traigas este turno.)`
-    : '';
+  // relevancia): se avisa de su existencia sin listarlos.
+  if (hiddenByRelevance > 0) notes.push(`(Hay ${hiddenByRelevance} hilo(s) abierto(s) más que no conectan con la acción actual: no los traigas este turno.)`);
 
-  const listSection = threads.length > 0
-    ? `Asuntos que la partida ha planteado y siguen pendientes. Son deuda narrativa: el mundo no los ha olvidado.\n\n` +
-      lines.join('\n') +
-      overflowNote + hiddenNote
-    : hiddenByRelevance > 0
-      ? hiddenNote.replace(/^\n\n/, '')
-      : `Todavía no hay ningún hilo abierto en esta historia. Es buena señal poder abrir el primero en cuanto la escena lo pida de forma natural — no hace falta forzarlo.`;
-
-  return (
-    `## HILOS ABIERTOS — LO QUE ESTA HISTORIA DEJÓ SIN RESOLVER\n` +
-    listSection +
-    `\n\nCÓMO USARLOS:\n` +
-    `- NO hay que tocarlos todos en cada respuesta — eso los convertiría en una lista de tareas y aplanaría la escena. Basta con que ninguno se evapore.\n` +
-    `- Cuando la escena lo permita de forma natural, deja que uno respire: alguien lo menciona, aparece una consecuencia, el asunto vuelve por su propio peso.\n` +
-    `- Los marcados como SIN RESOLVER llevan demasiado tiempo parados: retómalos con prioridad en cuanto la escena dé pie.\n` +
-    `- Un hilo NO se resuelve porque sí ni porque convenga cerrarlo: se resuelve cuando la historia lo gana.\n\n` +
-    `REGISTRO DE HILOS — OBLIGATORIO CUANDO APLIQUE (marcadores técnicos, el sistema los borra antes de mostrar tu respuesta):\n` +
-    `- Si tu respuesta PLANTEA algo nuevo que queda pendiente (una promesa, una amenaza, una pregunta sin responder, alguien que desaparece, un misterio):\n` +
-    `[HILO_ABIERTO:título corto|qué queda pendiente, en una frase|importancia 1-10]\n` +
-    `- Si tu respuesta RESUELVE de verdad uno de los de arriba:\n` +
-    `[HILO_CERRADO:título del hilo]\n` +
-    `- Solo lo que quede ABIERTO de verdad.`
-  );
+  if (lines.length === 0 && notes.length === 0) return null;
+  return `## Hilos abiertos\n` + [...lines, ...notes].join('\n');
 }
 
 // ── Ficha del jugador ────────────────────────────────────────────────────────
@@ -778,9 +771,10 @@ function buildSceneDossierBlock(
   if (parts.length === 0) return null;
 
   return (
-    `## DOSSIER DE ESCENA — estado interno actual\n` +
+    `## Estado interno actual\n` +
     parts.join('\n\n') +
-    `\n\nContexto INTERNO: no lo enuncies en la narración; deja que se note en lo que cada uno hace, dice y calla.`
+    `\n\nEs contexto interno: no lo enuncies; que se note en lo que cada uno hace, dice y calla ` +
+    `(lo de dentro puede contradecir lo de fuera: ese es el subtexto).`
   );
 }
 
@@ -958,6 +952,16 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   // cacheable. El enrutado (que los analizadores NO vean el OOC) vive en engine.
   systemParts.push(OOC_CONVENTION_BLOCK);
 
+  // ── Reglas fijas que antes viajaban en el footer ─────────────────────────────
+  // Dieta del prompt: «Mentes independientes» y la guía de hilos no cambian
+  // entre turnos. En el footer (tras el historial) se recalculaban enteras en
+  // cada turno sin caché posible y competían con el estado de la escena justo
+  // antes de generar. Aquí se cachean una vez con el prefijo compartido. Lo que
+  // sí necesita estar cerca de la generación —la sintaxis de los marcadores— se
+  // recuerda en una línea compacta del ancla de escena (buildMarkersLine).
+  if (livingWorldPrompt?.trim()) systemParts.push(livingWorldPrompt.trim());
+  systemParts.push(THREADS_GUIDE);
+
   // NOTE: affinity directive is injected AFTER the character block (see below),
   // so it overrides—rather than gets overridden by—the character's base description.
 
@@ -1078,7 +1082,6 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   // Instrucción de auto-reporte [AFINIDAD:...] — solo sin LLM rápido. Se inyecta
   // como bloque propio al FINAL del footer (justo antes del último mensaje del
   // usuario) para máxima obediencia del modelo.
-  let affinitySelfReportBlock: string | null = null;
   // En modo personaje, el estado emocional inyectado es SOLO el del personaje que
   // habla — no el de todo el reparto — para que no "lea" su relación con los demás.
   // En modo narrador (omnisciente) sí se muestran todas las afinidades.
@@ -1161,12 +1164,12 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     // La tabla editable es estable: cachearla con las fichas, no repetirla
     // junto a los valores dinámicos en cada prefill.
     if (affinitySystemPrompt?.trim()) systemParts.push(affinitySystemPrompt.trim());
+    // Coherencia del personaje y calibración de [AFINIDAD]: estáticas mientras
+    // haya afinidades en la conversación → prefijo (ver «Reglas fijas» arriba).
+    if (characterCoherencePrompt?.trim()) systemParts.push(characterCoherencePrompt.trim());
+    if (!fastLlmEnabled) systemParts.push(AFFINITY_SELF_REPORT_INSTRUCTION);
     affinityBlock = affinityCoreDirective;
     intimacyBlock = needsIntimacyRules ? intimacyBlockText : null;
-
-    // Con el LLM rápido apagado, el principal debe emitir las etiquetas
-    // [AFINIDAD:...]; va aparte, como último bloque, para máxima obediencia.
-    if (!fastLlmEnabled) affinitySelfReportBlock = AFFINITY_SELF_REPORT_INSTRUCTION;
   }
   // ─────────────────────────────────────────────────────────────────────────────
   // NOTE: los bloques de historia/mundo/lore se ensamblan ANTES del bloque de
@@ -1266,6 +1269,11 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   };
 
   // ── Context index injection (world-state background, further from generation) ──
+  // El índice, las memorias y los resúmenes cuentan a menudo lo mismo (medido:
+  // ~2.200 tok entre los tres en una partida larga). Cuando ya hay memorias o
+  // resúmenes, el índice se queda en sus elementos más relevantes.
+  const hasOtherRecall = allMemories.length > 0 || blockSummaries.length > 0 || Boolean(summary?.trim());
+  const contextIndexCap = hasOtherRecall ? Math.min(contextIndexInjectionMaxItems, 6) : contextIndexInjectionMaxItems;
   let contextIndexBlock: string | null = null;
   if (contextIndexInjectionEnabled && contextIndexInjectionPrompt?.trim()) {
     const allItems = ctxRepo.findByConversationWithEmbeddings(conversationId);
@@ -1307,7 +1315,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
           return { item, score };
         })
         .sort((a, b) => b.score - a.score)
-        .slice(0, contextIndexInjectionMaxItems)
+        .slice(0, contextIndexCap)
         .map((s) => s.item);
 
       if (scored.length > 0) {
@@ -1408,10 +1416,17 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   //   7. Affinity block     — current relationship state + consent rules (changes often)
   //   8. Narration style    — user preference for verbosity
   //   9. Summary            — "Historia hasta ahora" (bloques inmutables; crece cada ~blockSize msgs)
-  //   9b. Affinity self-report — [AFINIDAD:...] tag instruction (fast-LLM off only);
-  //       último bloque para máxima obediencia — el footer entero queda tras el
-  //       historial creciente, así que su posición no afecta al prefix-cache
+  //   9b+. Quién no estuvo, tiradas, dossier, variedad, notas, cabecera, ancla
+  //       de escena (con la línea de marcadores técnicos activos)
   //  10. [Last user msg]    ← generation starts here
+  //
+  // DIETA DEL PROMPT (2026-12): el footer queda para el ESTADO de la partida.
+  // Las reglas fijas (mentes independientes, coherencia del personaje,
+  // calibración de [AFINIDAD], guía de hilos) se movieron al prefijo estático:
+  // aquí se recalculaban enteras cada turno (~3–6k tok sin caché) y competían
+  // con la escena justo antes de generar. La sintaxis de los marcadores sigue
+  // junto a la generación, en una línea del ancla. Las tiradas conservan su
+  // posición en el footer (medido: en el prefijo, 0 tiradas emitidas).
   //
   // Ordered so that the blocks most likely to change between consecutive turns
   // (affinity, summary, last message) sit closest to the end. This keeps the
@@ -1433,9 +1448,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   // comporta exactamente como antes.
   let pendingRelevance: ((e: Story['persistentEvents'][number]) => boolean) | undefined;
   {
-    const pendingAll = stories.flatMap((s) =>
-      s.persistentEvents.filter((e) => e.trigger.trim() && !occurredEventIds.has(e.id)),
-    );
+    const pendingAll = stories.flatMap(pendingEventsOf(occurredEventIds));
     if (pendingAll.length > 0) {
       const eventText = (e: Story['persistentEvents'][number]) => `${e.title}. ${e.trigger}. ${e.description}`;
       if (embedForRelevance) {
@@ -1518,10 +1531,8 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
         ? buildMemoryInjectionBlock(memoriesForBlock, charNameMap, memoryInjectionPrompt!)
         : buildMemoryBlock(memoriesForBlock, charNameMap);
       const silentCoda =
-        `\n\n⚠ CONTEXTO SILENCIOSO: estas memorias moldean tu actitud, tono y decisiones, pero NO son temas de ` +
-        `conversación pendientes. No las menciones, enumeres ni recapitules ("me regalaste…", "cuando me salvaste…") ` +
-        `salvo que el diálogo actual las traiga de forma natural. El peso de lo vivido se nota en CÓMO tratas al ` +
-        `jugador, no en recordárselo.`;
+        `\n\nEstas memorias moldean actitud y decisiones; no son temas pendientes. No las recapitules ` +
+        `(«me regalaste…», «cuando me salvaste…») salvo que la escena las traiga: lo vivido se nota en cómo se trata al jugador.`;
       console.log(`[memory] Injecting ${memoriesForBlock.length}/${allMemories.length} memories for conv ${conversationId} (${charNameMap.size} chars, template: ${Boolean(memoryInjectionPrompt?.trim())})`);
       history.push({ role: 'system', content: memBlock + silentCoda });
       footerCount++;
@@ -1650,15 +1661,6 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     footerCount++;
   }
 
-  // 9b. Auto-reporte de afinidad — último bloque antes del mensaje del usuario.
-  // Separado del mega-bloque de afinidad (#7), donde quedaba enterrado y el
-  // modelo no lo obedecía. Estático → no penaliza nada (el footer completo va
-  // tras el historial creciente y nunca forma parte del prefijo cacheado).
-  if (affinitySelfReportBlock && needsSplit) {
-    history.push({ role: 'system', content: affinitySelfReportBlock });
-    footerCount++;
-  }
-
   // 9c. Fronteras de conocimiento (modo narrador) — ledger factual de qué
   // personaje presenció qué escena reciente. En modo narrador el historial no se
   // filtra por testigo (el narrador es omnisciente), así que este ancla evita que
@@ -1670,16 +1672,6 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       : null;
   if (presenceLedger) {
     history.push({ role: 'system', content: presenceLedger });
-    footerCount++;
-  }
-
-  // 9c-bis. Mundo vivo / Teoría de la Mente — directiva maestra incondicional (a
-  // diferencia de 9d, que solo aplica si hay afinidades). Hace que CADA personaje o
-  // PNJ razone desde lo que realmente sabe y siente y no se rinda al jugador. Va
-  // aquí, cerca de la generación, y cubre también aventuras de puro narrador sin
-  // ningún Character de ficha (un guardia, un tendero…), donde 9d no se inyectaría.
-  if (needsSplit && livingWorldPrompt?.trim()) {
-    history.push({ role: 'system', content: livingWorldPrompt.trim() });
     footerCount++;
   }
 
@@ -1716,17 +1708,6 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   const diceInstruction = needsSplit && !preResolvedDiceRoll ? diceRollInstruction(diceDifficulty) : null;
   if (diceInstruction && diceDifficulty <= 1) {
     history.push({ role: 'system', content: diceInstruction });
-    footerCount++;
-  }
-
-  // 9d. Coherencia del personaje — recordatorio de máxima autoridad, pegado al
-  // mensaje del jugador. Consolida integridad, opinión propia, decir "no" y
-  // firmeza de límites. Vive aquí (no solo en el globalSystemPrompt, que va al
-  // INICIO) porque en conversaciones largas el modelo pondera lo cercano a la
-  // generación y la regla del inicio se diluye. Solo cuando hay personajes con
-  // vínculo (afinidades): en una aventura sin relaciones no hace falta.
-  if (needsSplit && characterCoherencePrompt?.trim() && (characterAffinities?.length ?? 0) > 0) {
-    history.push({ role: 'system', content: characterCoherencePrompt.trim() });
     footerCount++;
   }
 
@@ -1790,7 +1771,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
   const dossierParts = [threadsBlock, sheetBlock, dossier].filter((b): b is string => b !== null).map(demoteHeading);
   if (needsSplit && (presentLine || dossierParts.length > 0)) {
     const combined =
-      `## DOSSIER DE ESCENA — lo que está pasando ahora mismo\n` +
+      `## Dossier de escena — lo que está pasando ahora mismo\n` +
       (presentLine ? `${presentLine}\n\n` : '') +
       dossierParts.join('\n\n');
     history.push({ role: 'system', content: combined });
@@ -1914,6 +1895,24 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
           cast.map((c) => `- ${c.name}: ${(c.personality.trim() || c.description.trim()).slice(0, 80)}`).join('\n'),
         );
       }
+    }
+    // Marcadores activos en este turno, en una sola línea. Sustituye a los
+    // bloques largos («MARCADOR TÉCNICO OBLIGATORIO…») que antes repetían en el
+    // footer la explicación completa de cada etiqueta: la explicación vive en
+    // el prefijo; aquí solo se recuerda la sintaxis en la posición de máxima
+    // atención. [UBICACION] y [TIRADA] no se repiten: ya van en «Continuidad de
+    // escena» y en el bloque de tiradas, ambos en el footer.
+    const markers: string[] = [];
+    if (affinitiesForBlock.length > 0 && !fastLlmEnabled) markers.push('[AFINIDAD:Nombre:±N]');
+    // [HILO_ABIERTO] ya no se recuerda en cada turno: ofrecerlo en la posición de
+    // máxima atención invitaba a fabricar un pendiente nuevo para poder etiquetarlo
+    // (su sintaxis sigue en «Hilos narrativos», en el prefijo). Solo se recuerda
+    // cómo CERRAR, y solo cuando hay hilos abiertos.
+    if (openThreads.length > 0) markers.push('[HILO_CERRADO:título] si tu respuesta resuelve un hilo abierto');
+    if (pendingEventsBlock) markers.push('[EVENTO_OCURRIDO:título exacto] si narras un evento de la trama pendiente');
+    if (deathModeActive) markers.push('[MUERTE_JUGADOR:N:causa] si el jugador muere');
+    if (markers.length > 0) {
+      anchorParts.push(`Marcadores técnicos, solo si aplican, en línea propia tras el último párrafo (el sistema los borra): ${markers.join(' · ')}.`);
     }
     const action = lastMessage.content.trim().replace(/\s+/g, ' ');
     anchorParts.push(`El jugador acaba de hacer esto: ${action.length > 300 ? `${action.slice(0, 300)}…` : action}`);
@@ -2117,14 +2116,29 @@ function buildLocationsSection(story: Story): string {
 // (el pendiente de mayor importancia), se destaca su UBICACIÓN, y se exige
 // sembrar un gancho hacia él en cada respuesta, con el resto de eventos como
 // horizonte. Guiar sin railroading: ganchos, no teletransportes.
+/** Eventos con disparador aún pendientes de una historia.
+ *
+ *  `persistentEvents` está en orden de guion. Si ya ocurrió un evento POSTERIOR,
+ *  los anteriores que nunca se marcaron quedan superados: la partida tomó otro
+ *  camino (o el modelo no emitió [EVENTO_OCURRIDO]). Pedirlos como «destino
+ *  inmediato» contradecía lo ya narrado — en una partida real el prompt exigía
+ *  la escena del forense de las 13:00 cuando el asesino ya había confesado. */
+function pendingEventsOf(occurredEventIds: Set<string>) {
+  return (story: Story): Story['persistentEvents'] => {
+    let lastOccurred = -1;
+    story.persistentEvents.forEach((e, i) => { if (occurredEventIds.has(e.id)) lastOccurred = i; });
+    return story.persistentEvents.filter(
+      (e, i) => i > lastOccurred && e.trigger.trim() && !occurredEventIds.has(e.id),
+    );
+  };
+}
+
 function buildPendingEventsBlock(
   stories: Story[],
   occurredEventIds: Set<string>,
   isRelevant?: (e: Story['persistentEvents'][number]) => boolean,
 ): string | null {
-  const pending = stories.flatMap((story) =>
-    story.persistentEvents.filter((e) => e.trigger.trim() && !occurredEventIds.has(e.id)),
-  );
+  const pending = stories.flatMap(pendingEventsOf(occurredEventIds));
   if (pending.length === 0) return null;
 
   // Con relevancia activa, el "destino inmediato" se elige entre los eventos
@@ -2148,7 +2162,7 @@ function buildPendingEventsBlock(
 
   const nextLocation = next.location?.trim();
   const horizonPart = horizon.length > 0
-    ? `\n\nEN EL HORIZONTE (después del destino inmediato, no los fuerces aún):\n` +
+    ? `\n\nMás adelante (no los fuerces aún):\n` +
       horizon.map((e) => `- «${e.title}»${e.location?.trim() ? ` — en ${e.location.trim()}` : ''}: ${e.trigger.trim()}`).join('\n')
     : '';
 
@@ -2159,18 +2173,16 @@ function buildPendingEventsBlock(
   //     personajes suenen repetitivos.
   //   · La escalada gradual («el rumor se convierte en encargo…») intentaba
   //     suplir con prosa la falta de estado; los hilos abiertos ya lo sostienen.
+  // Dieta del prompt: la sintaxis [EVENTO_OCURRIDO] pasa a la línea de
+  // marcadores del ancla de escena; aquí queda el destino y cómo orientarse.
   return (
-    `## TRAMA PENDIENTE — DESTINOS DE LA HISTORIA\n\n` +
-    `Aún no han ocurrido. No son una ruta fija, pero la historia debe avanzar hacia ellos.\n\n` +
-    `▶ DESTINO INMEDIATO:\n${fmtEvent(next)}\n\n` +
-    `- Siembra ganchos hacia él cada dos o tres respuestas, variando el tipo (un rumor, un PNJ, una señal, una ` +
-    `necesidad práctica) — no en cada turno ni siempre igual: insistir cansa y se nota.\n` +
-    (nextLocation
-      ? `- Ocurre en «${nextLocation}». Si la escena está en otro sitio, da razones para viajar y narra el desplazamiento.\n`
-      : '') +
-    `- Si el jugador se desvía, atiéndelo con interés; el mundo sigue moviéndose hacia el evento mientras tanto.\n` +
-    `- Máximo UN evento por respuesta, y solo si su disparador se cumplió de verdad. Al narrarlo, añade en línea propia:\n` +
-    `[EVENTO_OCURRIDO:título exacto del evento]` +
+    `## Trama pendiente\n` +
+    `Aún no ha ocurrido. No es una ruta fija, pero la historia avanza hacia ella.\n\n` +
+    `▶ Próximo destino: ${fmtEvent(next)}\n\n` +
+    `Siembra un gancho cada dos o tres respuestas, variando el tipo (un rumor, un PNJ, una señal, una necesidad práctica). ` +
+    (nextLocation ? `Ocurre en «${nextLocation}»: si la escena está en otro sitio, da razones para ir y narra el trayecto. ` : '') +
+    `Si el jugador se desvía, síguelo; el mundo sigue moviéndose mientras tanto. ` +
+    `Como máximo un evento por respuesta, y solo si su disparador se cumplió de verdad.` +
     horizonPart
   );
 }

@@ -471,6 +471,11 @@ function extractNarrationText(content: string, wasNarrator: boolean): string {
   // Modo narrador: todo es narración salvo las líneas de diálogo.
   return content
     .split('\n')
+    // Diálogo canónico a mitad de línea: «*Gesto.* **Nombre:** — texto». Lo que
+    // sigue a la etiqueta es diálogo (primera persona legítima); solo el gesto
+    // previo es narración. Sin este corte, «no me arrepiento» dicho por un
+    // personaje disparaba una corrección de voz falsa.
+    .map((l) => l.replace(/\*\*[^*\n]{1,60}?:\*\*.*$|\*\*[^*\n]{1,60}?\*\*:.*$/, ''))
     // Línea de diálogo canónica: **Nombre:** texto
     .filter((l) => !/^\s*\*\*[^*\n]{1,60}?:?\*\*:?/.test(l))
     // Línea de diálogo informal: Nombre: —texto / nombre: "texto" / Nombre: ¿texto?

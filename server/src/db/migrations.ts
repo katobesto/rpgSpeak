@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { hashSync } from 'bcryptjs';
 import type { Db } from './index.js';
+import { LEGACY_PACING_DIRECTIVES } from '../modules/stories/pacing.js';
 
 export function runMigrations(db: Db): void {
   // ─── Schema ──────────────────────────────────────────────────────────────────
@@ -636,6 +637,17 @@ export function runMigrations(db: Db): void {
       ],
     ],
   };
+
+  // ── Directiva de ritmo de las historias ─────────────────────────────────
+  // El asistente de historias tejió en narrative_rules una directiva que, en los
+  // niveles 4-5, pedía giros y complicaciones constantes. Se sustituye por la
+  // versión actual (ver modules/stories/pacing.ts). Idempotente.
+  for (const [oldText, newText] of LEGACY_PACING_DIRECTIVES) {
+    db.run(sql`
+      UPDATE stories SET narrative_rules = REPLACE(narrative_rules, ${oldText}, ${newText}), updated_at = datetime('now')
+      WHERE instr(narrative_rules, ${oldText}) > 0
+    `);
+  }
 
   // adventurePrompt was removed — the RPG mechanics it described had no real backing system
   db.run(sql`DELETE FROM settings WHERE key = 'adventurePrompt'`);

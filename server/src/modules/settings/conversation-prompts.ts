@@ -112,12 +112,18 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     // pasó a «## Descripción y cierre» propio, sin «Termina con una apertura
     // natural» ni «Introduce como máximo un elemento nuevo».
     '33aad2dacd97efd3138d2d87a08de32da5a9128193a16dbba4f6c0b8a1f9046e',
+    // Copia de la rama de la dieta del prompt (2026-12-12), antes de fusionarla con esta ronda.
+    'bc636d0788768989815a4a1b390dd4dc594c0de8d42a5ae552ef4a97b42e6d8b',
   ],
   characterCoherencePrompt: [
     '77801c8c9832345d3747bd2254dda40b055cea732995c3d50a50683d08a4751f',
     'a1b490c874c8c1e0934a14bd34228011da1d9216950813ee704d2c1f1ad9a1a0',
+    // Copia vigente hasta la dieta del prompt (pasa del footer al prefijo, comprimida).
+    'd3c9017874ba694063b1b2613ed6c410bfce098f70e88467b566f83727d8fe35',
     // Copia vigente hasta el recorte de contexto (2026-12-22).
     'a8058630a08b409733d3140e62daf8c8f5c3259c09e70bfee200d790fa39815e',
+    // Copia de la rama de la dieta del prompt (2026-12-12), antes de fusionarla con esta ronda.
+    '79942d1d253733f42a658c47f657550724b2f0a40d051d0414723197cefdcd7e',
   ],
   livingWorldPrompt: [
     '3aa70bea8cfee841f0d602a11152b10cb990cc89e21a91b6e2fb76d2ad4065ac',
@@ -125,6 +131,10 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     '0afca5f70692116d758fcd2f01cb3014f6fc08b2f7c8dfc544177d7cfc0a770a',
     // Copia vigente hasta §4 (premisa falsa dentro de una pregunta, A-P1).
     '580e9b8001053f8da05f3230c75e7fa489359b556b74ab7705823ee328d6cfc9',
+    // Copia vigente hasta la dieta del prompt (pasa del footer al prefijo, comprimida).
+    'a473426cfa2e8f9aa31859ad6976488fd4e136a604b25ca971b48d6253e3d1c4',
+    // Copia de la rama de la dieta del prompt (2026-12-12), antes de fusionarla con esta ronda.
+    '000bce74b63ce5672a3420fdde0717939d93b202f57f439e1870d8b937f7418c',
     // Copia vigente hasta el recorte de contexto (2026-12-22).
     'b428e647b61c8fd5bcbbd69fc485a52a09b64a49d3990d2f174b0779a8cc2897',
   ],

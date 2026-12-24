@@ -6,6 +6,7 @@ import { ValidationError, ForbiddenError } from '../../shared/errors.js';
 import { ProviderRepository } from '../providers/provider.repository.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { createProvider } from '../../core/llm/provider.factory.js';
+import { pacingDirective } from './pacing.js';
 import type { StoryEvent, StoryLocation, StoryAssistantResult, StoryAssistantCharacterDraft } from '@rpgspeak/shared';
 
 const service = new StoryService();
@@ -70,23 +71,6 @@ function eventLocationFormatAppendix(locations: StoryLocation[]): string {
 }
 
 // ─── Story-assistant helpers ─────────────────────────────────────────────────
-
-/** Maps the 1-5 pacing slider to a directive that is woven into the prompt and the
- *  generated story's narrative rules so it carries through to actual play. */
-function pacingDirective(pacing: number): string {
-  switch (Math.min(5, Math.max(1, Math.round(pacing)))) {
-    case 1:
-      return 'Muy pausado y contemplativo. Prioriza la introspección, el detalle sensorial, las conversaciones largas y el desarrollo emocional. Los acontecimientos importantes son escasos y se construyen con lentitud; deja respirar las escenas.';
-    case 2:
-      return 'Pausado. Da espacio a la atmósfera y a los personajes; los giros importantes llegan poco a poco, sin prisa.';
-    case 3:
-      return 'Equilibrado. Alterna momentos tranquilos de desarrollo con escenas de acción o tensión.';
-    case 4:
-      return 'Ágil. Suceden cosas con frecuencia: mantén la tensión alta y sorprende al jugador a menudo con giros y complicaciones.';
-    default:
-      return 'Muy rápido y frenético. Constantemente ocurren acontecimientos sorprendentes, giros inesperados y peligros. Cada escena introduce algo nuevo; nunca hay tiempos muertos.';
-  }
-}
 
 /** Extracts ordered "LABEL: value" fields from a block. Each value runs until the
  *  next known label or the end of the block, so multi-line values are preserved. */

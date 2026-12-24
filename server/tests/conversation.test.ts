@@ -10,7 +10,7 @@ import { buildContext, buildVarietyBlock } from '../src/core/conversation/contex
 import { trimContext, trimContextWithSummary, estimateContextTokens } from '../src/core/conversation/context-trimmer.js';
 import { CONVERSATION_PROMPTS, resolveConversationPrompt } from '../src/modules/settings/conversation-prompts.js';
 import { ProviderRepository } from '../src/modules/providers/provider.repository.js';
-import { stripTechnicalTags, charsInScene, resolveLegacyAffinityTags, shouldCheckPreviousVoice } from '../src/core/conversation/engine.js';
+import { stripTechnicalTags, charsInScene, resolveLegacyAffinityTags, shouldCheckPreviousVoice, detectFirstPersonNarration } from '../src/core/conversation/engine.js';
 import { buildSyncPayload } from '../src/modules/generate/generate.routes.js';
 import { effectiveAffinityDifficulty, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/shared';
 import type { AffinityDifficulty } from '@rpgspeak/shared';
@@ -414,9 +414,9 @@ test('the affinity self-report block forbids tagging absent characters', async (
   });
   const text = result.messages.map((m) => m.content).join('\n');
   assert.match(text, /NUNCA un personaje ausente/);
-  assert.match(text, /Una disculpa del jugador NO baja la afinidad/);
+  assert.match(text, /Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad/);
   // La calibración pequeña es deliberada (B-F-04 se resuelve en el parser).
-  assert.match(text, /lo normal es ±1 o ±2/);
+  assert.match(text, /lo normal es emitir ±1 o ±2/);
 });
 
 test('variety detection catches four-word formulas and near-identical openings', () => {
@@ -597,14 +597,14 @@ test('scene coherence asks for [UBICACION] only where the format allows it', asy
   assert.doesNotMatch(characterFooter, /emitir \[UBICACION|indica \[UBICACION/i);
   assert.match(characterFooter, /No cambies de lugar por tu cuenta/);
   // El mundo sigue vivo en ambos modos (anti-falsificación del pasado, A-P1).
-  // (Tras el recorte de contexto la redacción es «no añadas detalles inventados».)
-  assert.match(characterFooter, /no añadas detalles inventados/);
+  // Desde la dieta del prompt la regla vive en el prefijo estático, no en el footer.
+  assert.match(asCharacter.messages[0].content, /no añadas detalles inventados/);
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true, currentLocation: 'Biblioteca' });
   const narratorFooter = footerOf(asNarrator);
   assert.match(narratorFooter, /emite \[UBICACION:nuevo lugar\]/);
   assert.doesNotMatch(narratorFooter, /No cambies de lugar por tu cuenta/);
-  assert.match(narratorFooter, /no añadas detalles inventados/);
+  assert.match(asNarrator.messages[0].content, /no añadas detalles inventados/);
 });
 
 // A-P1: la premisa falsa dentro de una pregunta (no solo el suceso afirmado).
@@ -613,15 +613,15 @@ test('the world rule corrects a false premise asked as a question in both modes'
   const footerOf = (r: Awaited<ReturnType<typeof buildContext>>) =>
     r.messages.slice(-r.footerCount).map((m) => m.content).join('\n');
 
+  // La regla es estática: desde la dieta del prompt va en el prefijo cacheable.
+  const systemOf = (r: Awaited<ReturnType<typeof buildContext>>) => r.messages[0].content;
   const asCharacter = await buildContext({ ...options, messages });
-  // (Tras el recorte la regla se condensa: «responde desde la ausencia de ese
-  // recuerdo —extrañeza, corrección, «eso no ha pasado»— y no añadas detalles
-  // inventados».)
-  assert.match(footerOf(asCharacter), /responde desde la ausencia de ese recuerdo/);
-  assert.match(footerOf(asCharacter), /no añadas detalles inventados/);
+  assert.match(systemOf(asCharacter), /responde desde la ausencia de ese recuerdo/);
+  assert.match(systemOf(asCharacter), /no añadas detalles inventados/);
+  assert.doesNotMatch(footerOf(asCharacter), /## Mentes independientes/);
 
   const asNarrator = await buildContext({ ...options, messages, narratorMode: true });
-  assert.match(footerOf(asNarrator), /responde desde la ausencia de ese recuerdo/);
+  assert.match(systemOf(asNarrator), /responde desde la ausencia de ese recuerdo/);
 });
 
 // N1/X2: el narrador declaraba solo [UBICACION] y [TIRADA] como marcadores, así
@@ -644,9 +644,9 @@ test('the affinity self-report block exempts the tag from the format rule', asyn
   const asCharacter = await buildContext({ ...options, messages,
     characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
   const text = asCharacter.messages.map((m) => m.content).join('\n');
-  assert.match(text, /el sistema la extrae y la BORRA antes de mostrar tu respuesta/);
-  assert.match(text, /en una línea propia/);
-  assert.match(text, /Una disculpa del jugador NO baja la afinidad/);
+  assert.match(text, /el sistema borra antes de mostrar la respuesta/);
+  assert.match(text, /en su propia línea/);
+  assert.match(text, /Una disculpa, una retractación o un intento de arreglo NO bajan la afinidad/);
   // La contradicción sigue a la vista y ahora está desarmada explícitamente.
   assert.match(text, /## Formato de respuesta — personaje/);
 });
@@ -705,6 +705,67 @@ test('legacy copies of the prompts edited in this round still receive the new de
   // Las claves que esta ronda no toca no ganan hashes nuevos por accidente.
   assert.equal(resolveConversationPrompt('characterCoherencePrompt', CONVERSATION_PROMPTS.characterCoherencePrompt),
     CONVERSATION_PROMPTS.characterCoherencePrompt);
+});
+
+// ── Dieta del prompt ─────────────────────────────────────────────────────────
+
+test('a pending script event already overtaken by a later one is no longer a destination', async () => {
+  const story: Story = {
+    id: 's3', userId: null, ownerName: null, name: 'Guion', description: '',
+    globalContext: '', narrativeRules: '', worldLore: '',
+    persistentEvents: [
+      { id: 'e1', title: 'El forense y la cicatriz', description: 'El forense muestra la mordedura', trigger: 'a mediodía', importance: 8, timestamp: '' },
+      { id: 'e2', title: 'La confesión', description: 'El culpable confiesa', trigger: 'en el faro', importance: 10, timestamp: '' },
+      { id: 'e3', title: 'Epílogo', description: 'El ferry parte', trigger: 'al amanecer', importance: 5, timestamp: '' },
+    ],
+    locations: [], stateVariables: {}, behaviorRestrictions: [], isActive: true,
+    adventureMode: false, openWorld: false, deathMode: false, calendar: null,
+    characters: [], createdAt: '', updatedAt: '',
+  };
+  const result = await buildContext({ ...options, stories: [story], narratorMode: true,
+    messages: [message(0), message(1), message(2, 'Sigo.')], occurredEventIds: new Set(['e2']) });
+  const footer = result.messages.slice(-result.footerCount).map((m) => m.content).join('\n');
+  assert.doesNotMatch(footer, /Próximo destino: «El forense y la cicatriz»/);
+  assert.match(footer, /Próximo destino: «Epílogo»/);
+  assert.match(footer, /\[EVENTO_OCURRIDO:título exacto\]/);
+});
+
+test('dialogue after an inline speaker tag is not flagged as first-person narration', () => {
+  const inline = '*Gira la cabeza para mirarte.* **Nami:** — Quiero que sepas que no me arrepiento de nada.';
+  assert.equal(detectFirstPersonNarration(inline, true), null);
+  // La narración en primera persona sigue detectándose.
+  assert.ok(detectFirstPersonNarration('*Me quedo mirándote fijamente.*', true));
+});
+
+test('the knowledge ledger cites scene openings, not message numbers the model cannot see', async () => {
+  const bren: Character = { ...character, id: 'bren', name: 'Bren' };
+  const messages = [
+    message(0, 'Hablo con Aria a solas'), message(1, 'Aria baja la voz junto a la fuente del patio.', null),
+    message(2, 'Vuelvo al salón'), message(3, 'Aria y Bren discuten junto a la chimenea.', null),
+    message(4, 'Sigo.'),
+  ];
+  const result = await buildContext({ ...options, messages, narratorMode: true, groupCharacters: [bren] });
+  const text = result.messages.map((m) => m.content).join('\n');
+  assert.doesNotMatch(text, /\[Mensajes \d/);
+  assert.match(text, /«Aria baja la voz junto a la fuente…»: Bren no estaba/);
+});
+
+test('fixed rules live in the cached prefix and the anchor keeps only marker syntax', async () => {
+  const messages = [message(0), message(1), message(2, 'Le doy la mano a Aria')];
+  const result = await buildContext({ ...options, messages, narratorMode: true,
+    characterAffinities: [{ characterId: 'aria', name: 'Aria', affinity: 50 }] });
+  const system = result.messages[0].content;
+  const footer = result.messages.slice(-result.footerCount).map((m) => m.content).join('\n');
+  for (const heading of ['## Mentes independientes', '## Coherencia del personaje', '## Afinidad — cómo registrarla', '## Hilos narrativos']) {
+    assert.ok(system.includes(heading), heading);
+    assert.ok(!footer.includes(heading), heading);
+  }
+  // Sin hilos abiertos no hay bloque de hilos en el footer, pero sí la sintaxis.
+  assert.doesNotMatch(footer, /## Hilos abiertos/);
+  const anchor = result.messages.at(-2)!.content;
+  assert.match(anchor, /\[AFINIDAD:Nombre:±N\]/);
+  // Sin hilos abiertos el ancla no ofrece ni abrir ni cerrar hilos.
+  assert.doesNotMatch(anchor, /HILO_ABIERTO|HILO_CERRADO/);
 });
 
 test('the narrator copy saved before the novel format still receives the new default', () => {

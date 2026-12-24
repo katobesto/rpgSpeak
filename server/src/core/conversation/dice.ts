@@ -162,21 +162,20 @@ export function diceRollInstruction(level: number): string | null {
       ? `Ante la duda, pide la tirada: es preferible tirar de más que resolver a dedo algo que podía fallar. Omitirla es el error por defecto en este nivel, no al revés.`
       : level === 2
         ? `Las acciones sin riesgo real NO necesitan tirada — pero no te saltes ninguna en la que sí se pueda fallar.`
-        : `Es un marcador técnico: se borra antes de mostrarse. La mayoría de acciones NO necesitan tirada — solo cuando el resultado esté de verdad en juego.`;
+        : `La mayoría de acciones no necesitan tirada: solo cuando el resultado esté de verdad en juego.`;
 
+  // Comprimida en la dieta del prompt (~500 → ~170 tok): se quitan las
+  // justificaciones repetidas, se conservan la política del nivel, la sintaxis
+  // exacta, la escala de CD y la aclaración de que pedir la tirada ya cuenta
+  // como resolver la acción (sin ella chocaba con «Desenlaces» del narrador).
   return (
-    `## TIRADAS DE DADOS — MARCADOR TÉCNICO OBLIGATORIO — el servidor decide, tú narras\n\n` +
-    `Pedir una tirada ES resolver la acción: detente en el momento de tensión y el sistema devolverá el resultado.\n\n` +
-    `${policy}` +
-    ` Al final de tu respuesta, en línea propia:\n` +
-    `[TIRADA:Quién|Atributo|CD|qué se está intentando, en pocas palabras]\n` +
-    `Ejemplo: [TIRADA:Javier|Destreza|15|colarse junto a los guardias sin ser visto]\n\n` +
-    `- Quién: el nombre exacto de quien tira (del jugador o de un personaje del reparto). Puedes dejarlo vacío si es el jugador.\n` +
-    `- Atributo: el nombre tal como aparece en su ficha (Fuerza, Destreza, Magia...). Si no tiene ficha o no tiene ese atributo, el modificador será 0 — igualmente válido.\n` +
-    `- CD: la dificultad (1-20). Orientativo: 10 trivial con riesgo · 13 moderado · 16 difícil · 19 muy difícil.\n\n` +
-    `NO decidas tú el resultado ni lo narres todavía: termina tu respuesta justo en el momento de tensión, antes de saber cómo sale. ` +
-    `El sistema tirará el dado y TE devolverá el resultado para que continúes narrando el desenlace en tu siguiente respuesta — nunca inventes ni repitas una tirada porque no te guste el número.\n` +
-    `${closing}`
+    `## Tiradas de dados\n` +
+    `${policy} En ese caso no decidas ni narres el resultado: termina en el momento de tensión y añade en línea propia\n` +
+    `[TIRADA:Quién|Atributo|CD|qué se intenta]   (ej.: [TIRADA:Javier|Destreza|15|colarse junto a los guardias])\n` +
+    `Quién: nombre exacto (vacío = el jugador). Atributo: el de su ficha (sin ficha también vale). ` +
+    `CD 1-20: 10 trivial con riesgo · 13 moderado · 16 difícil · 19 muy difícil.\n` +
+    `Pedir la tirada ya cuenta como resolver la acción en esta respuesta; el sistema tira y te devuelve el resultado. ` +
+    `Es un marcador técnico que se borra antes de mostrarse. ${closing}`
   );
 }
 

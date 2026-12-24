@@ -35,12 +35,12 @@ export function hasOocNote(text: string): boolean {
 /** Bloque estático (cacheable) que explica la convención OOC a la IA. Se inyecta
  *  en el mensaje de sistema en todos los modos. */
 export const OOC_CONVENTION_BLOCK =
-  `## NOTAS DEL JUGADOR ENTRE PARÉNTESIS — SOLO PARA TI (OOC)\n` +
-  `El texto entre paréntesis simples ( … ) es una nota del jugador dirigida solo a ti como director: su ` +
-  `pensamiento, una intención o una indicación para la escena. No es algo que su personaje diga o haga.\n` +
-  `- Los personajes no oyen ni ven el paréntesis: no reaccionan a él, no lo mencionan, no lo dan por sabido.\n` +
-  `- No cambia la afinidad ni las relaciones. Úsalo para orientar el tono con sutileza, sin delatarlo.\n` +
-  `- Lo que el jugador quiere que su personaje diga o haga de verdad lo escribe SIN paréntesis.`;
+  `## Notas del jugador entre paréntesis (OOC)\n` +
+  `Lo que el jugador escribe entre paréntesis simples ( … ) es una nota fuera de personaje solo para ti: su ` +
+  `pensamiento interno o una indicación para guiar la escena, no algo que diga o haga en la ficción. Ningún ` +
+  `personaje lo oye, lo menciona ni lo da por sabido, y no cambia la afinidad. Úsalo en silencio para orientar ` +
+  `el tono y el rumbo: ante «(en el fondo estoy enamorado de ella)», ella no se entera; como mucho, la escena ` +
+  `respira esa tensión desde fuera.`;
 
 /**
  * Recordatorio corto, inyectado SOLO cuando el último mensaje del jugador
@@ -50,8 +50,5 @@ export const OOC_CONVENTION_BLOCK =
  * no pierda autoridad frente al resto del contexto.
  */
 export const OOC_REMINDER_BLOCK =
-  `## RECORDATORIO — el mensaje del jugador lleva una nota OOC entre paréntesis\n` +
-  `Ese texto entre paréntesis es SOLO para ti, el director. Ningún personaje lo oye, lo ve, ni reacciona a él ` +
-  `de ninguna forma — ni lo menciona, ni pregunta por ello, ni actúa como si el jugador lo hubiera dicho en voz ` +
-  `alta. Ignóralo en la ficción exactamente como si nunca se hubiera escrito; úsalo solo tú, en silencio, para ` +
-  `orientar el tono o el rumbo de la escena.`;
+  `El mensaje del jugador lleva una nota OOC entre paréntesis: es solo para ti. Ningún personaje la oye ni ` +
+  `reacciona a ella; úsala en silencio para orientar el tono o el rumbo.`;
