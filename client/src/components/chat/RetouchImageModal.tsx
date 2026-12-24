@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, Loader, RotateCcw, Send, SlidersHorizontal, Trash2, Wand2 } from 'lucide-react';
+import { Bot, Eye, Loader, Maximize, RotateCcw, Send, SlidersHorizontal, Trash2, Wand2, X } from 'lucide-react';
 import type { Character, ImageChatEntry, SceneImage } from '@rpgspeak/shared';
 import { clearRetouchChat, sendRetouchMessage, streamSceneImage } from '../../api/generate.ts';
 import { messagesApi } from '../../api/conversations.ts';
 import { useImageWorkflow, usesReferenceImage } from '../../hooks/useImageWorkflow.ts';
+import { useLightboxStore } from '../../stores/lightbox.store.ts';
 import { Button } from '../ui/Button.tsx';
 import { ImageOptionsModal } from '../ui/ImageOptionsModal.tsx';
 import { Modal } from '../ui/Modal.tsx';
@@ -46,16 +47,26 @@ async function toSmallJpeg(url: string): Promise<string> {
  *  mantiene el prompt en inglés y la imagen solo se genera cuando el usuario lo pide.
  *  La conversación se guarda con el mensaje y las imágenes anteriores se conservan. */
 export function RetouchImageModal({ conversationId, messageId, image, images, characters, onSaved, onClose }: RetouchImageModalProps) {
+  // ── Visor a pantalla completa ──
+  const openLightbox = useLightboxStore((s) => s.open);
+  const lightboxOpen = useLightboxStore((s) => s.src !== null);
+
   // ── Conversación ──
   const [current, setCurrent] = useState<SceneImage>(image);
   const [prompt, setPrompt] = useState(image.description ?? '');
   const [chat, setChat] = useState<ImageChatEntry[]>([]);
   const [loadingChat, setLoadingChat] = useState(true);
   const [draft, setDraft] = useState('');
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [agentTurns, setAgentTurns] = useState(3);
+  const [agentRunning, setAgentRunning] = useState(false);
   const [sending, setSending] = useState<ImageChatEntry | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const shownRef = useRef<{ url: string; data: string } | null>(null);
+  const settleRef = useRef<((img: SceneImage | null) => void) | null>(null);
+  const agentStopRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -83,20 +94,28 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
     return shownRef.current.data;
   }
 
-  async function send(show: boolean) {
-    const content = draft.trim() || (show ? '¿Qué te parece esta imagen?' : '');
+  /** Prepara la imagen actual como adjunta del próximo mensaje, para que el usuario
+   *  añada su comentario antes de enviarla. */
+  function stageImage() {
+    setPendingImage(current.url);
+    inputRef.current?.focus();
+  }
+
+  async function send() {
+    const imageUrl = pendingImage ?? undefined;
+    const content = draft.trim() || (imageUrl ? '¿Qué te parece esta imagen?' : '');
     if (!content || sending || loadingChat || !prompt.trim()) return;
-    const imageUrl = show ? current.url : undefined;
     const lastShown = imageUrl ?? chat.filter((entry) => entry.imageUrl).pop()?.imageUrl;
     const typed = draft;
     setDraft('');
+    setPendingImage(null);
     setChatError(null);
     setSending({ role: 'user', content, ...(imageUrl ? { imageUrl } : {}) });
     try {
       // Una imagen antigua puede haberse borrado: se sigue hablando sin ella
       const data = lastShown
         ? await readShown(lastShown).catch(() => {
-            if (show) throw new Error('No se pudo leer la imagen.');
+            if (imageUrl) throw new Error('No se pudo leer la imagen.');
             return undefined;
           })
         : undefined;
@@ -106,6 +125,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
       if (agreed) setPrompt(agreed);
     } catch (err) {
       setDraft((now) => now || typed);
+      setPendingImage((now) => now ?? imageUrl ?? null);
       setChatError(errorText(err));
     } finally {
       setSending(null);
@@ -141,57 +161,160 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
 
   function finish() {
     cancelRef.current = null;
+    settleRef.current = null;
     setGenerating(false);
     setProgress(null);
     setPreview(null);
+    setStatus('');
   }
 
-  function generate() {
+  /** Lanza una generación y resuelve con la imagen final (o null si falla o se cancela). */
+  function generateOnce(promptText: string): Promise<SceneImage | null> {
+    return new Promise((resolve) => {
+      settleRef.current = resolve;
+      cancelRef.current = streamSceneImage(
+        {
+          ...options.request,
+          conversationId,
+          messageId,
+          customPrompt: promptText,
+          ...(needsReference ? { useFaceReference: true, referenceCharId: referenceId } : {}),
+        },
+        (evt) => {
+          if (evt.type === 'status') { setStatus(evt.message); setProgress(null); }
+          else if (evt.type === 'node') { setStatus(evt.nodeName); setProgress(null); }
+          else if (evt.type === 'progress') setProgress({ value: evt.value, max: evt.max });
+          else if (evt.type === 'latentPreview') setPreview(evt.dataUrl);
+          else if (evt.type === 'preview') { setPreview(evt.imageUrl); setStatus('Mejorando a 4K…'); setProgress(null); onSaved(); }
+          else if (evt.type === 'done') {
+            settleRef.current = null;
+            resolve({ url: evt.imageUrl, description: evt.sceneDescription });
+          }
+          else if (evt.type === 'error') { settleRef.current = null; setError(evt.message); resolve(null); }
+        },
+      );
+    });
+  }
+
+  async function generate() {
     setGenerating(true);
     setError(null);
     setStatus('Iniciando…');
     setProgress(null);
     setPreview(null);
-    cancelRef.current = streamSceneImage(
-      {
-        ...options.request,
-        conversationId,
-        messageId,
-        customPrompt: prompt.trim(),
-        ...(needsReference ? { useFaceReference: true, referenceCharId: referenceId } : {}),
-      },
-      (evt) => {
-        if (evt.type === 'status') { setStatus(evt.message); setProgress(null); }
-        else if (evt.type === 'node') { setStatus(evt.nodeName); setProgress(null); }
-        else if (evt.type === 'progress') setProgress({ value: evt.value, max: evt.max });
-        else if (evt.type === 'latentPreview') setPreview(evt.dataUrl);
-        else if (evt.type === 'preview') { setPreview(evt.imageUrl); setStatus('Mejorando a 4K…'); setProgress(null); onSaved(); }
-        else if (evt.type === 'done') {
-          // La ventana sigue abierta con la imagen nueva para poder comentarla
-          setCurrent({ url: evt.imageUrl, description: evt.sceneDescription });
-          finish();
-          onSaved();
-        }
-        else if (evt.type === 'error') { cancelRef.current?.(); finish(); setError(evt.message); }
-      },
-    );
+    const result = await generateOnce(prompt.trim());
+    if (result) {
+      // La ventana sigue abierta con la imagen nueva para poder comentarla
+      setCurrent(result);
+    }
+    finish();
+    if (result) onSaved();
+  }
+
+  /** Corta la generación en curso y, si el bucle agéntico espera una imagen, lo desbloquea. */
+  function cancelAll() {
+    agentStopRef.current = true;
+    cancelRef.current?.();
+    cancelRef.current = null;
+    settleRef.current?.(null);
+    settleRef.current = null;
+    finish();
+  }
+
+  /** Bucle agéntico: como pulsar «Enseñar» con el objetivo de la caja de texto. Si el
+   *  modelo contesta con un prompt nuevo, se genera la imagen; al terminar se pulsa
+   *  «Enseñar» con la imagen nueva y se repite. Hasta `agentTurns` intentos. Todo
+   *  queda en el chat: imagen vista, respuesta del modelo y cambios de prompt. */
+  async function runAgentic() {
+    const goal = draft.trim();
+    if (!goal || busy || generating || agentRunning || loadingChat || !prompt.trim()) return;
+    if (options.isLoading || missingReference) return;
+
+    agentStopRef.current = false;
+    setAgentRunning(true);
+    setChatError(null);
+    setError(null);
+    setDraft('');
+
+    let shownImage = current;
+    let currentPrompt = prompt.trim();
+
+    try {
+      for (let turn = 1; turn <= agentTurns; turn++) {
+        if (agentStopRef.current) break;
+
+        // Como pulsar «Enseñar»: la imagen queda preparada para el mensaje
+        setPendingImage(shownImage.url);
+
+        const content = turn === 1
+          ? `Objetivo: «${goal}».\n\nMira la imagen que te enseño. Si no cumple el objetivo, responde CHANGE y describe exactamente qué cambiar del prompt para conseguirlo. Si ya lo cumple, responde TALK y dilo.`
+          : `Objetivo: «${goal}» (intento ${turn}/${agentTurns}).\n\nMira la imagen nueva. Si todavía no cumple el objetivo, responde CHANGE y describe exactamente qué cambiar del prompt para conseguirlo. Si ya lo cumple, responde TALK y dilo.`;
+
+        const imageData = await readShown(shownImage.url).catch(() => {
+          throw new Error('No se pudo leer la imagen para el modelo.');
+        });
+        setSending({ role: 'user', content, imageUrl: shownImage.url });
+        const { chat: updated } = await sendRetouchMessage({
+          conversationId, messageId,
+          prompt: currentPrompt,
+          content,
+          imageUrl: shownImage.url,
+          image: imageData,
+        });
+        setSending(null);
+        setPendingImage(null);
+        setChat(updated);
+        if (agentStopRef.current) break;
+
+        // Sin prompt nuevo el modelo no quiere cambiar nada: lo damos por conseguido
+        const last = updated[updated.length - 1];
+        if (!last?.prompt) break;
+        currentPrompt = last.prompt;
+        setPrompt(currentPrompt);
+
+        setGenerating(true);
+        setError(null);
+        setStatus(`Generando imagen (intento ${turn}/${agentTurns})…`);
+        setProgress(null);
+        setPreview(null);
+        const nextImage = await generateOnce(currentPrompt);
+        setGenerating(false);
+        setProgress(null);
+        setPreview(null);
+        setStatus('');
+        if (!nextImage) break;
+
+        shownImage = nextImage;
+        setCurrent(nextImage);
+        onSaved();
+        // Al terminar, «Enseñar» con la imagen nueva: el siguiente intento la envía
+        setPendingImage(nextImage.url);
+      }
+    } catch (err) {
+      setChatError(errorText(err));
+    } finally {
+      setSending(null);
+      finish();
+      setAgentRunning(false);
+    }
   }
 
   const percent = progress && progress.max > 0 ? Math.round((progress.value / progress.max) * 100) : null;
   const gallery = images.filter((i) => !i.pending && i.description);
   const entries = sending ? [...chat, sending] : chat;
-  const busy = !!sending || loadingChat;
+  const busy = !!sending || loadingChat || agentRunning;
 
   return createPortal(
     <>
       <Modal
         open
-        // Mientras genera solo para el botón: un clic fuera no debe tirar la imagen
-        onClose={() => { if (!generating && !optionsOpen) onClose(); }}
+        // Mientras genera solo para el botón: un clic fuera no debe tirar la imagen.
+        // Con el visor abierto, Escape primero cierra el visor (no este modal).
+        onClose={() => { if (!generating && !optionsOpen && !lightboxOpen && !agentRunning) onClose(); }}
         title="Retocar imagen"
         size="xl"
-        footer={generating ? (
-          <Button variant="outline" size="sm" onClick={() => { cancelRef.current?.(); finish(); }}>Cancelar generación</Button>
+        footer={generating || agentRunning ? (
+          <Button variant="outline" size="sm" onClick={cancelAll}>Cancelar</Button>
         ) : (
           <>
             <Button variant="ghost" size="sm" onClick={onClose}>Cerrar</Button>
@@ -205,19 +328,32 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
           {/* ── Imagen, prompt y opciones ── */}
           <div className="space-y-4 min-w-0">
             <div className="space-y-2">
-              <img
-                src={preview ?? current.url}
-                alt={preview ? 'Vista previa de la imagen nueva' : 'Imagen actual'}
-                className="w-full max-h-64 object-contain rounded-lg border border-border"
-                style={fieldStyle}
-              />
+              <div className="relative">
+                <img
+                  src={preview ?? current.url}
+                  alt={preview ? 'Vista previa de la imagen nueva' : 'Imagen actual'}
+                  className="w-full max-h-64 object-contain rounded-lg border border-border"
+                  style={fieldStyle}
+                />
+                <button
+                  onClick={() => {
+                    const urls = gallery.map((i) => i.url);
+                    openLightbox(current.url, 'Imagen de escena', urls.includes(current.url) ? urls : [current.url, ...urls]);
+                  }}
+                  title="Ver a pantalla completa (zoom y pan)"
+                  aria-label="Ver a pantalla completa"
+                  className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/55 hover:bg-black/80 text-white/85 hover:text-white transition-colors backdrop-blur-sm"
+                >
+                  <Maximize size={14} />
+                </button>
+              </div>
               <div className="flex items-center gap-2">
                 <div className="flex gap-1.5 overflow-x-auto flex-1 min-w-0 p-0.5">
                   {gallery.length > 1 && gallery.map((img, i) => (
                     <button
                       key={img.url}
                       onClick={() => { setCurrent(img); setPrompt(img.description!); }}
-                      disabled={generating || !!sending}
+                      disabled={generating || !!sending || agentRunning}
                       aria-label={`Partir de la imagen ${i + 1}`}
                       aria-pressed={img.url === current.url}
                       title="Partir de esta imagen y su prompt"
@@ -228,9 +364,10 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                   ))}
                 </div>
                 <Button
-                  variant="outline" size="sm" onClick={() => send(true)}
+                  variant={pendingImage === current.url ? 'primary' : 'outline'} size="sm" onClick={stageImage}
                   disabled={busy || generating || !prompt.trim()}
-                  title="El modelo mira esta imagen, junto al prompt con el que se generó, y te da su opinión"
+                  aria-pressed={pendingImage === current.url}
+                  title="Prepara esta imagen para enviarla al modelo con tu comentario"
                 >
                   <Eye size={13} /> Enseñar
                 </Button>
@@ -241,7 +378,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="retouch-prompt" className="text-xs font-semibold text-text-secondary">Prompt de la imagen</label>
                 {current.description && prompt !== current.description && (
-                  <button onClick={() => setPrompt(current.description!)} disabled={!!sending} className={linkClass}>
+                  <button onClick={() => setPrompt(current.description!)} disabled={!!sending || agentRunning} className={linkClass}>
                     <RotateCcw size={11} /> Volver al de esta imagen
                   </button>
                 )}
@@ -250,7 +387,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                 id="retouch-prompt"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                disabled={!!sending}
+                disabled={!!sending || agentRunning}
                 rows={7}
                 className={`${fieldClass} !text-xs font-mono leading-relaxed resize-y`} style={fieldStyle}
               />
@@ -264,7 +401,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                     aria-label="Workflow"
                     value={options.workflow?.id ?? ''}
                     onChange={(e) => options.selectWorkflow(e.target.value)}
-                    disabled={generating || options.workflows.length === 0}
+                    disabled={generating || agentRunning || options.workflows.length === 0}
                     className={`${fieldClass} !w-auto flex-1 min-w-[10rem]`} style={fieldStyle}
                   >
                     {options.workflows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
@@ -272,7 +409,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                       <option value="">{options.isLoading ? 'Cargando workflows…' : 'Workflow predeterminado'}</option>
                     )}
                   </select>
-                  <Button variant="outline" onClick={() => setOptionsOpen(true)} disabled={generating || !options.workflow}>
+                  <Button variant="outline" onClick={() => setOptionsOpen(true)} disabled={generating || agentRunning || !options.workflow}>
                     <SlidersHorizontal size={13} /> Opciones avanzadas
                     {options.changedCount > 0 && (
                       <span className="px-1.5 rounded-full bg-accent text-white text-xs tabular-nums" title="Opciones modificadas">{options.changedCount}</span>
@@ -292,7 +429,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                   </span>
                 ) : (
                   <select
-                    value={referenceId} onChange={(e) => setReferenceId(e.target.value)} disabled={generating}
+                    value={referenceId} onChange={(e) => setReferenceId(e.target.value)} disabled={generating || agentRunning}
                     className={fieldClass} style={fieldStyle}
                   >
                     {withAvatar.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -358,7 +495,7 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
                           </details>
                         ) : <span className="text-[11px] text-text-muted">Prompt reescrito entero</span>}
                         {entry.prompt !== prompt && (
-                          <button onClick={() => setPrompt(entry.prompt!)} disabled={!!sending} className={linkClass}>
+                          <button onClick={() => setPrompt(entry.prompt!)} disabled={!!sending || agentRunning} className={linkClass}>
                             <RotateCcw size={11} /> Usar este prompt
                           </button>
                         )}
@@ -375,23 +512,66 @@ export function RetouchImageModal({ conversationId, messageId, image, images, ch
             </div>
 
             {chatError && <p className="px-3 pb-2 text-xs text-red-400" role="alert">{chatError}</p>}
-            <div className="flex items-end gap-2 p-2 border-t border-border">
-              <textarea
-                autoFocus
-                aria-label="Mensaje"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(false); }
-                }}
-                maxLength={4000}
-                rows={2}
-                placeholder="P. ej. «que sea de noche» o «¿qué le falta?»"
-                className={`${fieldClass} resize-none`} style={fieldStyle}
-              />
-              <Button onClick={() => send(false)} disabled={busy || !draft.trim() || !prompt.trim()} aria-label="Enviar mensaje" title="Enviar">
-                <Send size={14} />
-              </Button>
+            <div className="p-2 border-t border-border space-y-2">
+              {pendingImage && (
+                <div className="flex items-center gap-2 rounded-lg border border-border px-2 py-1.5" style={fieldStyle}>
+                  <img src={pendingImage} alt="Imagen preparada para enviar" className="h-9 w-9 rounded object-cover flex-shrink-0" />
+                  <span className="text-[11px] text-text-muted flex-1 min-w-0">
+                    La imagen se enviará con tu mensaje. Añade tu comentario o pulsa enviar.
+                  </span>
+                  <button
+                    onClick={() => setPendingImage(null)}
+                    title="Quitar la imagen"
+                    aria-label="Quitar la imagen"
+                    className="p-1 rounded text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors flex-shrink-0"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )}
+              <div className="flex items-end gap-2">
+                <textarea
+                  ref={inputRef}
+                  autoFocus
+                  aria-label="Mensaje"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+                  }}
+                  maxLength={4000}
+                  rows={2}
+                  placeholder={pendingImage ? 'Añade tu comentario sobre la imagen…' : 'P. ej. «que sea de noche» o «¿qué le falta?»'}
+                  className={`${fieldClass} resize-none`} style={fieldStyle}
+                />
+                <Button onClick={() => send()} disabled={busy || (!draft.trim() && !pendingImage) || !prompt.trim()} aria-label="Enviar mensaje" title="Enviar">
+                  <Send size={14} />
+                </Button>
+              </div>
+              <div className="flex items-center gap-2 pt-0.5">
+                <Button
+                  variant="outline" size="sm" onClick={runAgentic}
+                  disabled={busy || generating || !draft.trim() || !prompt.trim() || options.isLoading || missingReference}
+                  title="El modelo mira la imagen, adapta el prompt y vuelve a generar hasta conseguir el objetivo de la caja de texto"
+                >
+                  <Bot size={13} /> Intentar Agéntico
+                </Button>
+                <label className="flex items-center gap-1.5 text-[11px] text-text-muted">
+                  Intentos
+                  <select
+                    value={agentTurns}
+                    onChange={(e) => setAgentTurns(Number(e.target.value))}
+                    disabled={agentRunning || generating}
+                    aria-label="Número de intentos"
+                    className="rounded-lg border border-border px-1.5 py-1 text-xs text-text-primary"
+                    style={fieldStyle}
+                  >
+                    {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
           </div>
         </div>
