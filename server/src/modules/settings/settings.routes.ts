@@ -100,6 +100,20 @@ function detectPowerLoraNode(workflow: WorkflowGraph): NonNullable<BzWorkflow['p
   return null;
 }
 
+/** Un 401/403 de un servicio externo habla de SU token, no de la sesión del
+ *  usuario. Reenviado tal cual, el interceptor del cliente lo toma por sesión
+ *  caducada y expulsa al login (pasaba al cambiar el token de bzComfy).
+ *  424 y no 502: Cloudflare sustituye el cuerpo de los 502 y se perdería el mensaje. */
+function upstreamStatus(status: number): number {
+  return status === 401 || status === 403 ? 424 : status;
+}
+
+function upstreamError(name: string, status: number): string {
+  return status === 401 || status === 403
+    ? `${name} rechazó las credenciales (${status}): revisa que el token sea el mismo en los dos lados`
+    : `${name} respondió con ${status}`;
+}
+
 export const settingsRoutes: FastifyPluginAsync = async (app) => {
   app.get('/', async () => ({ success: true, data: service.getAll() }));
 
@@ -213,7 +227,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
         headers,
         signal: AbortSignal.timeout(8_000),
       });
-      if (!res.ok) return reply.status(res.status).send({ error: `ComfyUI respondió con ${res.status}` });
+      if (!res.ok) return reply.status(upstreamStatus(res.status)).send({ error: upstreamError('ComfyUI', res.status) });
       const info = await res.json() as Record<string, { input?: { required?: Record<string, [unknown[]]> } }>;
       const required  = info?.FluxResolutionNode?.input?.required ?? {};
       const megapixels   = (required?.megapixel?.[0]    ?? []) as string[];
@@ -236,7 +250,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
         headers: bzToken ? { Authorization: `Bearer ${bzToken}` } : {},
         signal: AbortSignal.timeout(10_000),
       });
-      if (!res.ok) return reply.status(res.status).send({ error: `bzComfy respondió con ${res.status}` });
+      if (!res.ok) return reply.status(upstreamStatus(res.status)).send({ error: upstreamError('bzComfy', res.status) });
       const data = await res.json() as { megapixels?: string[]; aspectRatios?: string[] };
       return reply.send({ data: { megapixels: data.megapixels ?? [], aspectRatios: data.aspectRatios ?? [] } });
     } catch (err) {
@@ -254,7 +268,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
         headers: bzToken ? { Authorization: `Bearer ${bzToken}` } : {},
         signal: AbortSignal.timeout(10_000),
       });
-      if (!res.ok) return reply.status(res.status).send({ error: `bzComfy respondió con ${res.status}` });
+      if (!res.ok) return reply.status(upstreamStatus(res.status)).send({ error: upstreamError('bzComfy', res.status) });
       const workflows = await res.json();
       return reply.send({ data: workflows });
     } catch (err) {
@@ -272,7 +286,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
         headers: bzToken ? { Authorization: `Bearer ${bzToken}` } : {},
         signal: AbortSignal.timeout(10_000),
       });
-      if (!res.ok) return reply.status(res.status).send({ error: `bzComfy respondió con ${res.status}` });
+      if (!res.ok) return reply.status(upstreamStatus(res.status)).send({ error: upstreamError('bzComfy', res.status) });
       const loras = await res.json();
       return reply.send({ data: loras });
     } catch (err) {

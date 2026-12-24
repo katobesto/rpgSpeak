@@ -68,3 +68,38 @@ test('the pending-promise rule reaches installations that already saved the memo
   assert.equal(second, first);
   assert.equal(second.split('Una promesa pendiente sigue pendiente').length - 1, 1);
 });
+
+test('saved stories lose the old twist-heavy pacing directive on startup', async () => {
+  const { LEGACY_PACING_DIRECTIVES, pacingDirective } = await import('../src/modules/stories/pacing.js');
+  const db = initDb(':memory:');
+  runMigrations(db);
+  const [old4] = LEGACY_PACING_DIRECTIVES[0];
+  const rules = `Tono ágil.\n\n## Ritmo de la narración (4/5)\n${old4}`;
+  db.run(sql`INSERT INTO stories (id, name, narrative_rules, created_at, updated_at)
+             VALUES ('s1', 'Aozaki', ${rules}, datetime('now'), datetime('now'))`);
+  runMigrations(db);
+  runMigrations(db); // idempotente
+  const row = db.get<{ narrative_rules: string }>(sql`SELECT narrative_rules FROM stories WHERE id = 's1'`);
+  assert.equal(row?.narrative_rules, `Tono ágil.\n\n## Ritmo de la narración (4/5)\n${pacingDirective(4)}`);
+  assert.doesNotMatch(row!.narrative_rules, /sorprende al jugador|giros y complicaciones/);
+});
+
+test('a bzComfy 401 is not forwarded as an expired user session', async () => {
+  const db = initDb(':memory:');
+  runMigrations(db);
+  db.run(sql`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('bzComfyUrl', '"http://bz.test"', datetime('now'))`);
+  const app = Fastify();
+  await app.register(settingsRoutes);
+  const realFetch = globalThis.fetch;
+  try {
+    for (const [upstream, expected] of [[401, 424], [403, 424], [500, 500]]) {
+      globalThis.fetch = async () => new Response('{}', { status: upstream });
+      for (const url of ['/bzcomfy-workflows', '/bzcomfy-resolution-options']) {
+        assert.equal((await app.inject({ url })).statusCode, expected, `${url} ${upstream}`);
+      }
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+    await app.close();
+  }
+});
