@@ -2,11 +2,25 @@ import type { FastifyPluginAsync } from 'fastify';
 import { CharacterService } from './character.service.js';
 import { createCharacterSchema, updateCharacterSchema } from './character.schema.js';
 import { ValidationError, NotFoundError, ForbiddenError } from '../../shared/errors.js';
-import { startSse, startSseHeartbeat } from '../../shared/sse.js';
+import { abortOnClientClose, startSse, startSseHeartbeat } from '../../shared/sse.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { createImageProvider } from '../../core/image/image-provider.factory.js';
+import { imageOptionsSchema } from '../../core/image/image-options.js';
+import { z } from 'zod';
+
+const sceneImageSchema = imageOptionsSchema.extend({
+  scenePrompt: z.string().max(8000).optional(),
+  providerId:  z.string().optional(),
+  modelId:     z.string().optional(),
+});
 
 const service = new CharacterService();
+
+function parseSceneImageBody(body: unknown): z.infer<typeof sceneImageSchema> {
+  const parsed = sceneImageSchema.safeParse(body ?? {});
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+  return parsed.data;
+}
 
 export const characterRoutes: FastifyPluginAsync = async (app) => {
   // GET /characters
@@ -119,11 +133,10 @@ export const characterRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const { workflowName } = (req.body ?? {}) as { workflowName?: string };
-    const workflow = workflowName ?? 'image_z_image_turbo';
 
     const settingsService = new SettingsService();
     const imageProvider = createImageProvider(settingsService.getAll());
-    const { buffer, filename } = await imageProvider.generate({ prompt, workflowName: workflow });
+    const { buffer, filename } = await imageProvider.generate({ prompt, workflowName });
 
     const base64 = buffer.toString('base64');
     const updated = service.addImage(req.params.id, base64, filename, false);
@@ -137,17 +150,12 @@ export const characterRoutes: FastifyPluginAsync = async (app) => {
   // que la generación de escena del chat), y se genera la imagen usando su avatar
   // como referencia (cuando el proveedor lo soporta) para mantener consistencia.
   app.post<{ Params: { id: string } }>('/:id/generate-scene-image', async (req, reply) => {
-    const { scenePrompt, providerId, modelId, workflowName } = (req.body ?? {}) as {
-      scenePrompt?: string;
-      providerId?: string;
-      modelId?: string;
-      workflowName?: string;
-    };
+    const { scenePrompt, providerId, modelId, ...image } = parseSceneImageBody(req.body);
 
     const result = await service.generateSceneImage(req.params.id, scenePrompt ?? '', {
       providerId,
       modelId,
-      workflowName,
+      image,
     });
 
     return reply.status(201).send({ success: true, data: result });
@@ -158,12 +166,7 @@ export const characterRoutes: FastifyPluginAsync = async (app) => {
   // (status | progress | node | preview | done | error) — misma UX que la
   // generación de escena del chat.
   app.post<{ Params: { id: string } }>('/:id/generate-scene-image-sse', async (req, reply) => {
-    const { scenePrompt, providerId, modelId, workflowName } = (req.body ?? {}) as {
-      scenePrompt?: string;
-      providerId?: string;
-      modelId?: string;
-      workflowName?: string;
-    };
+    const { scenePrompt, providerId, modelId, ...image } = parseSceneImageBody(req.body);
 
     startSse(reply.raw);
     // ComfyUI puede tardar minutos sin emitir progreso → latido para que el
@@ -174,12 +177,14 @@ export const characterRoutes: FastifyPluginAsync = async (app) => {
       try { reply.raw.write(`data: ${JSON.stringify(data)}\n\n`); } catch { /* client gone */ }
     };
 
+    const signal = abortOnClientClose(reply.raw);
+
     try {
       const result = await service.generateSceneImageWithProgress(
         req.params.id,
         scenePrompt ?? '',
         (evt) => send(evt),
-        { providerId, modelId, workflowName },
+        { providerId, modelId, image, signal },
       );
       send({ type: 'done', imageUrl: result.character.gallery[result.character.gallery.length - 1], generatedPrompt: result.generatedPrompt });
     } catch (err) {

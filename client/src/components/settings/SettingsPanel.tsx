@@ -3028,6 +3028,7 @@ function ProfileSection() {
           isGenerating={inspirationMut.isPending}
           error={inspirationMut.isError ? (inspirationMut.error as Error).message : null}
           resultUrl={inspiredUrl}
+          referenceSkipped={inspirationMut.data?.referenceUsed === false}
           onGenerate={(prompt) => { setInspiredUrl(null); inspirationMut.mutate(prompt); }}
           onUseAsAvatar={handleUseInspiredAsAvatar}
           onClose={() => { setShowInspirationModal(false); setInspiredUrl(null); }}
@@ -3045,6 +3046,8 @@ interface InspirationModalProps {
   isGenerating: boolean;
   error: string | null;
   resultUrl: string | null;
+  /** El workflow predeterminado no admite imagen: se generó solo con el texto. */
+  referenceSkipped: boolean;
   prompt: string;
   onPromptChange: (v: string) => void;
   onGenerate: (prompt?: string) => void;
@@ -3053,7 +3056,7 @@ interface InspirationModalProps {
 }
 
 function InspirationModal({
-  defaultPrompt, isGenerating, error, resultUrl,
+  defaultPrompt, isGenerating, error, resultUrl, referenceSkipped,
   prompt, onPromptChange, onGenerate, onUseAsAvatar, onClose,
 }: InspirationModalProps) {
   return (
@@ -3105,6 +3108,12 @@ function InspirationModal({
             <div className="rounded-xl overflow-hidden border border-border">
               <img src={resultUrl} alt="Imagen generada" className="w-full object-cover" />
             </div>
+          )}
+
+          {resultUrl && referenceSkipped && (
+            <p className="text-xs text-amber-400">
+              El generador de imágenes predeterminado no admite tu foto como referencia: se ha usado solo la descripción.
+            </p>
           )}
 
           {error && <p className="text-xs text-red-400">{error}</p>}

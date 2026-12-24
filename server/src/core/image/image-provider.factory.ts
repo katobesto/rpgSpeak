@@ -29,7 +29,7 @@ export function createImageProvider(settings: AppSettings): ImageProvider {
       return new BzComfyImageProvider(
         settings.bzComfyUrl || 'https://bzcomfy.javierbenzo.com',
         settings.bzComfyApiToken ?? '',
-        settings.bzComfyWorkflow ?? '',
+        settings.bzComfyWorkflow || 'image_z_image_turbo',
       );
 
     case 'comfyui':

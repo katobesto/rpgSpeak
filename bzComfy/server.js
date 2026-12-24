@@ -210,8 +210,44 @@ app.delete('/api/users/:id', requireAdmin, (req, res) => {
   }
 })
 
-// promptId -> { events[], listeners Set, nodeMap {} }
+// promptId -> { events[], listeners Set, nodeMap {}, ws, finished }
 const genSessions = new Map()
+
+// Margen para que un cliente que se reconecta aún pueda leer el resultado.
+const FINISHED_SESSION_TTL_MS = 5 * 60 * 1000
+
+// Añade un evento a la sesión y lo reenvía. De las previews solo se guarda la última:
+// son imágenes en base64 y retenerlas todas hacía crecer la memoria sin límite.
+function pushEvent(promptId, session, type, data) {
+  if (session.finished) return
+  const event = { type, data }
+  if (type === 'preview') session.events = session.events.filter(e => e.type !== 'preview')
+  session.events.push(event)
+  for (const fn of session.listeners) fn(event)
+  if (type === 'done' || type === 'error') {
+    session.finished = true
+    session.events = session.events.filter(e => e.type !== 'preview')
+    session.ws?.close()
+    setTimeout(() => genSessions.delete(promptId), FINISHED_SESSION_TTL_MS).unref()
+  }
+}
+
+// Cancela solo ese prompt: lo quita de la cola o lo interrumpe si se está ejecutando.
+async function cancelPrompt(promptId, session) {
+  const post = (route, body) => fetch(`${config.comfyUrl}${route}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  await post('/queue', { delete: [promptId] })
+  const queue = await (await fetch(`${config.comfyUrl}/queue`)).json()
+  // Las versiones antiguas de ComfyUI ignoran prompt_id e interrumpen lo que haya en
+  // curso, así que solo se llama si lo que se ejecuta es de verdad este prompt.
+  if ((queue.queue_running ?? []).some(item => item[1] === promptId)) {
+    await post('/interrupt', { prompt_id: promptId })
+  }
+  pushEvent(promptId, session, 'error', { message: 'Generación cancelada', cancelled: true })
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -406,6 +442,34 @@ function detectSamplerStepsControl(workflow, meta) {
   }
 }
 
+// Tamaño libre (width/height). Lo aceptan los nodos Empty*Latent* con medidas fijas y
+// los selectores de resolución, cuyas salidas 0 y 1 son ancho y alto.
+const RESOLUTION_NODES = new Set(['FluxResolutionNode', 'ResolutionSelector'])
+
+function findSizeTargets(workflow) {
+  const targets = []   // { inputs, key, axis: 0 = ancho | 1 = alto }
+  for (const node of Object.values(workflow)) {
+    const inputs = node.inputs ?? {}
+    if (/^Empty.*Latent/i.test(node.class_type) && typeof inputs.width === 'number' && typeof inputs.height === 'number') {
+      targets.push({ inputs, key: 'width', axis: 0 }, { inputs, key: 'height', axis: 1 })
+      continue
+    }
+    for (const [key, value] of Object.entries(inputs)) {
+      if (!Array.isArray(value) || !RESOLUTION_NODES.has(workflow[value[0]]?.class_type)) continue
+      if (value[1] === 0 || value[1] === 1) targets.push({ inputs, key, axis: value[1] })
+    }
+  }
+  return targets
+}
+
+function applySize(workflow, width, height) {
+  const fit = v => Math.min(Math.max(Math.round(v / 16) * 16, 256), 2048)
+  const size = [fit(width), fit(height)]
+  const targets = findSizeTargets(workflow)
+  for (const t of targets) t.inputs[t.key] = size[t.axis]
+  return targets.length > 0
+}
+
 function buildNodeMap(workflow) {
   return Object.fromEntries(
     Object.entries(workflow).map(([id, node]) => [
@@ -446,6 +510,9 @@ function detectFinalNode(workflow, meta) {
     .map(id => ({ id, depth: countAncestors(id) }))
     .sort((a, b) => b.depth - a.depth)[0].id
 }
+
+// El nombre llega del cliente y acaba en una ruta de disco.
+const isValidWorkflowName = name => typeof name === 'string' && /^[\w .-]+$/.test(name) && !name.includes('..')
 
 async function loadMeta(name) {
   try {
@@ -654,6 +721,24 @@ app.get('/api/workflows', async (_req, res) => {
           // by the Qwen Image Edit workflow. Options come live from object_info.
           const resSelNode = Object.values(workflowData).find(n => n.class_type === 'ResolutionSelector')
           let resolutionOptions = null
+          if (resNode) {
+            try {
+              const r = await fetch(`${config.comfyUrl}/object_info/FluxResolutionNode`)
+              const required = r.ok ? (await r.json())?.FluxResolutionNode?.input?.required : null
+              if (required) {
+                resolutionOptions = {
+                  megapixels:   required.megapixel?.[0]    ?? [],
+                  aspectRatios: required.aspect_ratio?.[0] ?? [],
+                }
+              }
+            } catch { /* la UI usa los valores del workflow */ }
+          }
+          const sizeTargets = findSizeTargets(workflowData)
+          const fixedSize = axis => {
+            const t = sizeTargets.find(t => t.axis === axis)
+            return typeof t?.inputs[t.key] === 'number' ? t.inputs[t.key] : null
+          }
+          const loraInputs = workflowData[meta?.loraNodeId]?.inputs
           if (resSelNode) {
             try {
               const r = await fetch(`${config.comfyUrl}/object_info/ResolutionSelector`)
@@ -684,6 +769,12 @@ app.get('/api/workflows', async (_req, res) => {
             defaultMegapixel: resNode?.inputs?.megapixel ?? resSelNode?.inputs?.megapixels ?? null,
             defaultAspectRatio: resNode?.inputs?.aspect_ratio ?? resSelNode?.inputs?.aspect_ratio ?? null,
             resolutionOptions,
+            hasSizeControl: sizeTargets.length > 0,
+            defaultWidth: fixedSize(0),
+            defaultHeight: fixedSize(1),
+            defaultLora: loraInputs?.lora_name ?? null,
+            defaultLoraStrength: loraInputs?.strength_model ?? null,
+            hasNegativePrompt: !!promptNodes.negativeNodeId,
             defaultNegativePrompt: meta?.defaultNegativePrompt ?? null,
             hasModelControl: !!modelControl,
             modelControl: modelControl ? {
@@ -764,10 +855,18 @@ app.post('/api/upload', upload.single('image'), async (req, res) => {
 
 // Start a generation
 app.post('/api/generate', async (req, res) => {
-  const { workflow: workflowName, prompt, negativePrompt = '', referenceImageName, loraName, loraStrength, powerLoraUpdates, seed, megapixel, aspectRatio, baseModel, upscalerResolution, grainIntensity, finalGrainIntensity, samplerSteps } = req.body
+  const { workflow: workflowName, prompt, negativePrompt = '', referenceImageName, loraName, loraStrength, powerLoraUpdates, seed, megapixel, aspectRatio, baseModel, upscalerResolution, grainIntensity, finalGrainIntensity, samplerSteps, width, height } = req.body
   if (!workflowName) {
     return res.status(400).json({ error: 'workflow is required' })
   }
+  if (!isValidWorkflowName(workflowName)) {
+    return res.status(400).json({ error: 'Nombre de workflow no válido' })
+  }
+
+  let ws = null
+  let submitted = false
+  // Opciones pedidas que este workflow no admite: se avisa en vez de ignorarlas.
+  const warnings = []
 
   try {
     const workflowPath = path.join(WORKFLOWS_DIR, `${workflowName}_api.json`)
@@ -796,19 +895,27 @@ app.post('/api/generate', async (req, res) => {
       workflow[modelControl.nodeId].inputs[modelControl.input] = requestedModel
     }
 
+    if (baseModel && !modelControl) warnings.push('no permite elegir el modelo base')
+
+    const multiImageCtrl = detectMultiImageControl(workflow, meta)
+
     // Inject reference image filename into the LoadImage node
-    if (referenceImageName) {
+    if (!multiImageCtrl) {
       const imgNode = detectImageInputNode(workflow, meta)
+      if (referenceImageName && !imgNode) {
+        return res.status(400).json({ error: `El workflow "${meta?.label || formatLabel(workflowName)}" no admite imagen de referencia` })
+      }
+      if (imgNode && !referenceImageName) {
+        return res.status(400).json({ error: 'Este workflow necesita una imagen de entrada' })
+      }
       if (imgNode) workflow[imgNode.nodeId].inputs.image = referenceImageName
     }
 
     // Multi-image workflows (Qwen Image Edit): create one LoadImage node per
     // uploaded image and wire them into the autogrow slots (image_1..image_N).
-    const multiImageCtrl = detectMultiImageControl(workflow, meta)
     if (multiImageCtrl) {
-      const images = Array.isArray(req.body.images)
-        ? req.body.images.filter(s => typeof s === 'string' && s.trim()).slice(0, multiImageCtrl.max)
-        : []
+      const requested = Array.isArray(req.body.images) ? req.body.images : [referenceImageName]
+      const images = requested.filter(s => typeof s === 'string' && s.trim()).slice(0, multiImageCtrl.max)
       if (images.length === 0) {
         return res.status(400).json({ error: 'Este workflow necesita al menos una imagen de entrada' })
       }
@@ -868,6 +975,8 @@ app.post('/api/generate', async (req, res) => {
       }
     }
 
+    if (loraName?.trim() && !meta?.loraNodeId) warnings.push('no permite elegir LoRA')
+
     // Apply Power LoRA updates (toggle on/off + strength per LoRA)
     if (Array.isArray(powerLoraUpdates) && powerLoraUpdates.length > 0) {
       for (const node of Object.values(workflow)) {
@@ -900,12 +1009,19 @@ app.post('/api/generate', async (req, res) => {
       }
     }
 
+    // Tamaño libre: gana sobre megapíxeles/proporción si llegan ambos
+    if (Number(width) > 0 && Number(height) > 0 && !applySize(workflow, Number(width), Number(height))) {
+      warnings.push('no permite elegir el tamaño')
+    }
+
     // Inject sampler steps override if the workflow has a samplerStepsControl
     if (samplerSteps != null) {
       const stepsCtrl = detectSamplerStepsControl(workflow, meta)
       if (stepsCtrl) {
         const steps = Math.min(Math.max(Number(samplerSteps), stepsCtrl.min), stepsCtrl.max)
-        workflow[stepsCtrl.nodeId].inputs[stepsCtrl.input] = steps
+        if (Number.isFinite(steps)) workflow[stepsCtrl.nodeId].inputs[stepsCtrl.input] = Math.round(steps)
+      } else {
+        warnings.push('no permite elegir los pasos')
       }
     }
 
@@ -965,7 +1081,12 @@ app.post('/api/generate', async (req, res) => {
     const clientId = crypto.randomUUID()
 
     // Connect WS before submitting so we don't miss early events
-    const ws = new WebSocket(comfyWsUrl(clientId))
+    ws = new WebSocket(comfyWsUrl(clientId))
+    // Lo que llegue antes de tener prompt_id se guarda: un prompt en caché puede terminar
+    // antes de que se procese la respuesta de /prompt, y perder su final colgaba la petición.
+    const early = []
+    let onMessage = (data, isBinary) => early.push([data, isBinary])
+    ws.on('message', (data, isBinary) => onMessage(data, isBinary))
     await new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`ComfyUI connection timeout — is it running at ${config.comfyUrl}?`)), 6000)
       ws.once('open', () => { clearTimeout(t); resolve() })
@@ -979,7 +1100,6 @@ app.post('/api/generate', async (req, res) => {
     })
 
     if (!submitRes.ok) {
-      ws.close()
       const text = await submitRes.text()
       let detail = text
       try {
@@ -990,7 +1110,9 @@ app.post('/api/generate', async (req, res) => {
           const nodeName = match ? match[1] : 'desconocido'
           detail = `Nodo "${nodeName}" no encontrado en ComfyUI. El custom node que lo provee no está instalado. Instálalo desde ComfyUI Manager y reinicia ComfyUI.`
         } else {
-          detail = body?.error?.message || body?.error || text
+          const reasons = Object.values(body?.node_errors ?? {}).flatMap(e =>
+            (e.errors ?? []).map(x => `${e.class_type}: ${x.details || x.message}`.slice(0, 200)))
+          detail = [body?.error?.message || body?.error || text, ...reasons].join(' — ')
         }
       } catch {}
       return res.status(500).json({ error: `ComfyUI: ${detail}` })
@@ -998,14 +1120,12 @@ app.post('/api/generate', async (req, res) => {
 
     const { prompt_id, node_errors: nodeErrors } = await submitRes.json()
 
-    const session = { events: [], listeners: new Set(), nodeMap }
+    submitted = true
+    const session = { events: [], listeners: new Set(), nodeMap, ws, finished: false }
     genSessions.set(prompt_id, session)
+    const push = (type, data) => pushEvent(prompt_id, session, type, data)
 
-    const push = (type, data) => {
-      const event = { type, data }
-      session.events.push(event)
-      for (const fn of session.listeners) fn(event)
-    }
+    if (warnings.length > 0) push('warning', { message: `Este workflow ${warnings.join(', ')}; se ha ignorado.` })
 
     // ComfyUI acepta el prompt aunque alguna rama no sea válida: la omite y sigue con
     // el resto. Si la omitida es la del nodo final, hay que decirlo.
@@ -1018,7 +1138,7 @@ app.post('/api/generate', async (req, res) => {
       push('warning', { message })
     }
 
-    ws.on('message', (data, isBinary) => {
+    onMessage = (data, isBinary) => {
       if (isBinary) {
         // Latent preview: 8-byte header (type u32 BE + format u32 BE) then image bytes
         if (data.length < 9) return
@@ -1041,7 +1161,6 @@ app.post('/api/generate', async (req, res) => {
           if (msg.data.node === null) {
             console.log(`[bzComfy] Prompt ${prompt_id}: execution complete → done`)
             push('done', {})
-            ws.close()
           } else {
             const title = session.nodeMap[msg.data.node] || msg.data.node
             console.log(`[bzComfy] Prompt ${prompt_id}: executing node ${msg.data.node} (${title})`)
@@ -1059,10 +1178,13 @@ app.post('/api/generate', async (req, res) => {
         case 'execution_error':
           console.error(`[bzComfy] Prompt ${prompt_id}: execution_error — ${msg.data.exception_message || 'unknown'} (node: ${msg.data.node})`)
           push('error', { message: msg.data.exception_message || 'Execution error' })
-          ws.close()
+          break
+        case 'execution_interrupted':
+          push('error', { message: 'Generación interrumpida', cancelled: true })
           break
       }
-    })
+    }
+    for (const args of early.splice(0)) onMessage(...args)
 
     ws.on('error', err => {
       console.error(`[bzComfy] Prompt ${prompt_id}: WS error — ${err.message}`)
@@ -1071,20 +1193,33 @@ app.post('/api/generate', async (req, res) => {
 
     // Detect unexpected disconnection during execution (e.g. ComfyUI crash / OOM)
     ws.on('close', () => {
-      console.log(`[bzComfy] Prompt ${prompt_id}: WS closed unexpectedly`)
-      // Only push error if we haven't already received 'done' or an error
-      const lastEvent = session.events[session.events.length - 1]
-      if (lastEvent?.type !== 'done' && lastEvent?.type !== 'error') {
+      if (!session.finished) {
+        console.log(`[bzComfy] Prompt ${prompt_id}: WS closed unexpectedly`)
         push('error', { message: 'ComfyUI se desconectó durante la ejecución (posible error de memoria o crash del nodo). Revisa los logs de ComfyUI para más detalles.' })
       }
     })
 
-    res.json({ promptId: prompt_id, seed: usedSeed })
+    res.json({ promptId: prompt_id, seed: usedSeed, warnings })
   } catch (err) {
     const message = err.code === 'ECONNREFUSED'
       ? `Cannot connect to ComfyUI at ${config.comfyUrl}`
       : err.message
     res.status(500).json({ error: message })
+  } finally {
+    if (!submitted) ws?.close()
+  }
+})
+
+// Cancela una generación concreta, esté en cola o ejecutándose
+app.post('/api/cancel/:promptId', async (req, res) => {
+  const session = genSessions.get(req.params.promptId)
+  if (!session) return res.status(404).json({ error: 'Generación no encontrada' })
+  if (session.finished) return res.json({ message: 'La generación ya había terminado' })
+  try {
+    await cancelPrompt(req.params.promptId, session)
+    res.json({ message: 'Generación cancelada' })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
   }
 })
 

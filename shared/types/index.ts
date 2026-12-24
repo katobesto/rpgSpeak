@@ -1148,6 +1148,27 @@ export interface BzModelControl {
   options: string[];
 }
 
+/** Opciones de generación de imagen. Cada workflow admite solo algunas (ver BzWorkflow). */
+export interface ImageGenOptions {
+  workflowName?: string;
+  negativePrompt?: string;
+  loraName?: string;
+  loraStrength?: number;
+  powerLoraUpdates?: Array<{ key: string; on: boolean; strength?: number }>;
+  baseModel?: string;
+  /** Valores de FluxResolutionNode / ResolutionSelector, p. ej. "2.0" y "5:7 (Balanced Portrait)". */
+  megapixel?: string;
+  aspectRatio?: string;
+  /** Tamaño libre en píxeles; gana sobre megapixel/aspectRatio. */
+  width?: number;
+  height?: number;
+  samplerSteps?: number;
+  seed?: number;
+  upscalerResolution?: number;
+  grainIntensity?: number;
+  finalGrainIntensity?: number;
+}
+
 export interface BzWorkflow {
   id: string;
   label: string;
@@ -1157,15 +1178,45 @@ export interface BzWorkflow {
   /** True when the workflow contains a FluxResolutionNode (megapixel + aspect_ratio controls). */
   hasResolutionControl?: boolean;
   /** Default megapixel value read from the workflow's FluxResolutionNode. */
-  defaultMegapixel?: string;
+  defaultMegapixel?: string | number | null;
   /** Default aspect_ratio value read from the workflow's FluxResolutionNode. */
-  defaultAspectRatio?: string;
+  defaultAspectRatio?: string | null;
   /** True when the workflow exposes a base-model selector (e.g. UNETLoader). */
   hasModelControl?: boolean;
   modelControl?: BzModelControl | null;
   /** True when the workflow contains a "Power Lora Loader (rgthree)" node. */
   hasPowerLora?: boolean;
   powerLoras?: BzPowerLora[];
+  // ── Solo bzComfy ──
+  hasMultiImageInput?: boolean;
+  promptRequired?: boolean;
+  /** LoRA con la que viene el workflow: sin elegir ninguna, bzComfy la desactiva. */
+  defaultLora?: string | null;
+  defaultLoraStrength?: number | null;
+  resolutionOptions?: {
+    megapixels?: string[];
+    aspectRatios?: string[];
+    megapixelRange?: { min?: number; max?: number; step?: number } | null;
+  } | null;
+  /** True cuando se puede pedir width/height libres. */
+  hasSizeControl?: boolean;
+  defaultWidth?: number | null;
+  defaultHeight?: number | null;
+  hasNegativePrompt?: boolean;
+  defaultNegativePrompt?: string | null;
+  hasSamplerStepsControl?: boolean;
+  samplerStepsControl?: { label: string; min: number; max: number; defaultSteps: number | null } | null;
+  hasUpscalerControls?: boolean;
+  upscalerControls?: {
+    hasScale: boolean;
+    defaultResolution: number | null;
+    maxResolution: number | null;
+    hasGrain: boolean;
+    defaultGrainIntensity: number | null;
+    hasFinalGrain: boolean;
+    finalGrainType: string | null;
+    defaultFinalGrainIntensity: number | null;
+  } | null;
 }
 
 // ─── Resolución tolerante de nombres de personaje ────────────────────────────

@@ -24,6 +24,11 @@ export class ComfyUiImageProvider implements ImageProvider {
     });
   }
 
+  async workflowAcceptsReference(workflowName?: string): Promise<boolean> {
+    const workflow = this.service.loadWorkflow(workflowName ?? 'faceid_sdxl');
+    return Object.values(workflow).some((node) => node.class_type === 'LoadImage');
+  }
+
   async generateWithReference(
     req: ImageGenRequest & { referenceImagePath: string },
     onProgress?: (evt: ImageProgressEvent) => void,

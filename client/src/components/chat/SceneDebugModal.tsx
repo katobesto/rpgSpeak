@@ -258,7 +258,7 @@ export function SceneDebugModal({
   useEffect(() => {
     const wf = workflows.find((w) => w.id === selectedWorkflow);
     if (wf?.hasResolutionControl) {
-      setMegapixel(wf.defaultMegapixel ?? '');
+      setMegapixel(String(wf.defaultMegapixel ?? ''));
       setAspectRatio(wf.defaultAspectRatio ?? '');
     } else {
       setMegapixel('');

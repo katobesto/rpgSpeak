@@ -3,7 +3,7 @@ import type { MemoryEntry, BackgroundImage, ConversationBackground } from '@rpgs
 import { matchCharacterName } from '@rpgspeak/shared';
 import { generateStream, type AffinityUpdate } from '../../core/conversation/engine.js';
 import { ValidationError, NotFoundError } from '../../shared/errors.js';
-import { startSse, startSseHeartbeat } from '../../shared/sse.js';
+import { abortOnClientClose, startSse, startSseHeartbeat } from '../../shared/sse.js';
 import { z } from 'zod';
 import path from 'path';
 import fs from 'fs';
@@ -16,6 +16,8 @@ import { ProviderRepository } from '../providers/provider.repository.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { createProvider } from '../../core/llm/provider.factory.js';
 import { createImageProvider } from '../../core/image/image-provider.factory.js';
+import { generateWithOptionalReference, imageOptionsSchema } from '../../core/image/image-options.js';
+import type { ImageProgressEvent, ImageProvider } from '../../core/image/image-provider.interface.js';
 import { DYNAMISM_BLOCK } from '../../core/image/dynamism-block.js';
 import { getUserById } from '../auth/auth.service.js';
 import { MemoryRepository } from '../../core/memory/memory.repository.js';
@@ -31,6 +33,49 @@ function getSceneImages(meta: Record<string, unknown>): SceneImage[] {
   if (Array.isArray(meta.sceneImages)) return meta.sceneImages as SceneImage[];
   if (meta.sceneImageUrl) return [{ url: meta.sceneImageUrl as string, description: meta.sceneDescription as string | undefined }];
   return [];
+}
+
+/** Avatar en disco del personaje elegido como referencia facial. Falla con un mensaje
+ *  claro si el proveedor, el workflow o el personaje no permiten usarla. */
+async function requireReferenceAvatar(
+  provider: ImageProvider,
+  conversationId: string,
+  opts: { referenceCharId?: string; workflowName?: string },
+): Promise<string> {
+  if (!provider.supportsReference) {
+    throw new ValidationError(
+      'El proveedor de imagen actual no soporta imágenes de referencia. ' +
+      'Cambia a ComfyUI o bzComfy en Ajustes → Integraciones.',
+    );
+  }
+  if (!(await provider.workflowAcceptsReference?.(opts.workflowName) ?? true)) {
+    throw new ValidationError(
+      'El workflow elegido no admite imagen de referencia. Elige uno con entrada de imagen (p. ej. FaceID) o desactiva la referencia.',
+    );
+  }
+  const charId = opts.referenceCharId
+    ?? new ConversationRepository().findById(conversationId)?.characters[0]?.characterId;
+  const avatarUrl = charId ? new CharacterRepository().findById(charId)?.avatar : null;
+  if (!avatarUrl) {
+    throw new ValidationError(
+      'El personaje de referencia no tiene imagen de avatar. ' +
+      'Genera o sube una imagen al personaje antes de usarla como referencia.',
+    );
+  }
+  const avatarDiskPath = path.join(PROJECT_ROOT, 'data', 'images', avatarUrl.replace(/^\/images\//, ''));
+  if (!fs.existsSync(avatarDiskPath)) {
+    throw new ValidationError(`Imagen de avatar no encontrada en disco: ${avatarUrl}`);
+  }
+  return avatarDiskPath;
+}
+
+/** Reenvía el progreso del proveedor con los nombres de evento que espera el chat. */
+function forwardProgress(send: (data: object) => void) {
+  return (evt: ImageProgressEvent) => {
+    if (evt.type === 'preview') send({ type: 'latentPreview', dataUrl: evt.dataUrl });
+    else if (evt.type === 'warning') send({ type: 'status', message: evt.message });
+    else send(evt);
+  };
 }
 
 const generateSchema = z.object({
@@ -425,40 +470,14 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     let generationResult: { buffer: Buffer; filename: string };
 
     if (useFaceReference) {
-      if (!imageProvider.supportsReference) {
-        throw new ValidationError(
-          'El proveedor de imagen actual no soporta FaceID. ' +
-          'Cambia a ComfyUI (local) en Ajustes → Providers para usar imágenes de referencia.'
-        );
-      }
-
-      // BETA mode: find the reference character's avatar image
-      const charRepo = new CharacterRepository();
-      const convRepo = new ConversationRepository();
-      const conversation = convRepo.findById(conversationId);
-
-      // Use referenceCharId if provided, otherwise first character in conversation
-      const charId = referenceCharId
-        ?? conversation?.characters[0]?.characterId;
-      const character = charId ? charRepo.findById(charId) : null;
-
-      const avatarUrl = character?.avatar;
-      if (!avatarUrl) {
-        throw new ValidationError(
-          'El personaje de referencia no tiene imagen de avatar. ' +
-          'Genera o sube una imagen al personaje antes de usar el modo BETA.'
-        );
-      }
-
-      // Convert URL path (/images/chars/...) to absolute disk path
-      const avatarDiskPath = path.join(PROJECT_ROOT, 'data', 'images', avatarUrl.replace(/^\/images\//, ''));
-      if (!fs.existsSync(avatarDiskPath)) {
-        throw new ValidationError(`Imagen de avatar no encontrada en disco: ${avatarUrl}`);
-      }
+      const avatarDiskPath = await requireReferenceAvatar(imageProvider, conversationId, {
+        referenceCharId, workflowName: body.workflowName,
+      });
 
       try {
         generationResult = await imageProvider.generateWithReference!({
           prompt: sceneDescription,
+          workflowName: body.workflowName,
           referenceImagePath: avatarDiskPath,
         });
       } catch (err) {
@@ -888,19 +907,10 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     const settings = new SettingsService();
     const imageProvider = createImageProvider(settings.getAll());
 
-    let buffer: Buffer;
-    let filename: string;
-
-    if (imageProvider.supportsReference) {
-      // ComfyUI: use FaceID with the user's avatar as reference
-      ({ buffer, filename } = await imageProvider.generateWithReference!({
-        prompt: positivePrompt,
-        referenceImagePath: avatarDiskPath,
-      }));
-    } else {
-      // External provider: generate using text description only (no FaceID)
-      ({ buffer, filename } = await imageProvider.generate({ prompt: positivePrompt }));
-    }
+    // Con FaceID si el workflow lo permite; si no, solo con la descripción de texto
+    const { buffer, filename, referenceUsed } = await generateWithOptionalReference(
+      imageProvider, { prompt: positivePrompt }, avatarDiskPath,
+    );
 
     const inspiredDir = path.join(PROJECT_ROOT, "data", "images", "users", userId, "inspired");
     fs.mkdirSync(inspiredDir, { recursive: true });
@@ -909,44 +919,25 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     fs.writeFileSync(path.join(inspiredDir, savedFilename), buffer);
 
     const imageUrl = `/images/users/${userId}/inspired/${savedFilename}`;
-    return reply.send({ success: true, data: { imageUrl } });
+    return reply.send({ success: true, data: { imageUrl, referenceUsed } });
   });
 
   // ── POST /generate/scene-image-sse ────────────────────────────────────────
   // Like scene-image but streams SSE events with real-time ComfyUI progress.
   // Events: status | progress | preview | done | error
   app.post('/scene-image-sse', async (req, reply) => {
-    const body = z.object({
+    const {
+      conversationId, messageId, customPrompt,
+      useFaceReference = false, referenceCharId,
+      ...imageOptions
+    } = imageOptionsSchema.extend({
       conversationId:   z.string(),
       messageId:        z.string(),
-      workflowName:     z.string().optional(),
       customPrompt:     z.string().optional(),
       useFaceReference: z.boolean().optional(),
       referenceCharId:  z.string().optional(),
-      loraName:         z.string().optional(),
-      loraStrength:     z.number().min(0).max(2).optional(),
-      megapixel:        z.string().optional(),
-      aspectRatio:      z.string().optional(),
-      baseModel:        z.string().optional(),
-      powerLoraUpdates: z.array(z.object({
-        key: z.string(),
-        on: z.boolean(),
-        strength: z.number().optional(),
-      })).optional(),
     }).parse(req.body);
-
-    const {
-      conversationId, messageId,
-      workflowName = 'image_z_image_turbo',
-      customPrompt,
-      useFaceReference = false,
-      loraName,
-      loraStrength,
-      megapixel,
-      aspectRatio,
-      baseModel,
-      powerLoraUpdates,
-    } = body;
+    const { workflowName = 'image_z_image_turbo', megapixel, aspectRatio } = imageOptions;
 
     startSse(reply.raw);
     // Imágenes: ComfyUI puede estar minutos sin emitir progreso (cola, upscale,
@@ -954,6 +945,7 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     // stream de chat.
     const stopHeartbeat = startSseHeartbeat(reply.raw);
     reply.raw.once('close', stopHeartbeat);
+    const signal = abortOnClientClose(reply.raw);
 
     const send = (data: object) => {
       try { reply.raw.write(`data: ${JSON.stringify(data)}\n\n`); } catch { /* client gone */ }
@@ -994,12 +986,16 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
         sceneDescription = llmResponse.content.trim();
       }
 
+      signal.throwIfAborted();
       send({ type: 'status', message: 'Enviando a ComfyUI…' });
 
       // ── Step 2: generate image ───────────────────────────────────────────
       const allSettings = settings.getAll();
       const comfyProvider = createImageProvider(allSettings) as import('../../core/image/providers/comfyui.image-provider.js').ComfyUiImageProvider;
-      const progressiveMeta = comfyProvider.getProgressiveMeta?.(workflowName);
+      const referenceImagePath = useFaceReference
+        ? await requireReferenceAvatar(comfyProvider, conversationId, { referenceCharId, workflowName: imageOptions.workflowName })
+        : null;
+      const progressiveMeta = referenceImagePath ? null : comfyProvider.getProgressiveMeta?.(workflowName);
 
       const scenesDir = path.join(PROJECT_ROOT, 'data', 'images', 'scenes', conversationId);
       fs.mkdirSync(scenesDir, { recursive: true });
@@ -1063,19 +1059,12 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
         });
 
       } else {
-        // Non-progressive workflow — use generateWithProgress if available (e.g. bzComfy)
-        const anyProvider = comfyProvider as { generateWithProgress?: Function };
-        const imageReq = { prompt: sceneDescription, workflowName, loraName, loraStrength, megapixel, aspectRatio, baseModel, powerLoraUpdates };
-        const result = anyProvider.generateWithProgress
-          ? await anyProvider.generateWithProgress(
-              imageReq,
-              (evt: { type: string; value?: number; max?: number; nodeId?: string; nodeName?: string; dataUrl?: string }) => {
-                if (evt.type === 'progress') send({ type: 'progress', value: evt.value, max: evt.max });
-                else if (evt.type === 'node') send({ type: 'node', nodeId: evt.nodeId, nodeName: evt.nodeName });
-                else if (evt.type === 'preview') send({ type: 'latentPreview', dataUrl: evt.dataUrl });
-              },
-            )
-          : await comfyProvider.generate(imageReq);
+        const result = await generateWithOptionalReference(
+          comfyProvider,
+          { ...imageOptions, prompt: sceneDescription, signal },
+          referenceImagePath,
+          forwardProgress(send),
+        );
         const ext = path.extname(result.filename) || '.png';
         const sseFileToken = Date.now().toString(36) + Math.random().toString(36).slice(2);
         const savedFilename = `scene_${messageId.slice(0, 8)}_${sseFileToken}${ext}`;
@@ -1100,17 +1089,12 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
   // POST /generate/background-image-sse — generates a background image and appends it to the gallery
   app.post('/background-image-sse', async (req, reply) => {
-    const body = z.object({
+    const { conversationId, prompt, width, height, ...imageOptions } = imageOptionsSchema.extend({
       conversationId: z.string(),
       prompt:         z.string().min(1),
-      workflowName:   z.string().optional(),
-      loraName:       z.string().optional(),
-      loraStrength:   z.number().min(0).max(2).optional(),
       width:          z.number().int().positive(),
       height:         z.number().int().positive(),
     }).parse(req.body);
-
-    const { conversationId, prompt, workflowName, loraName, loraStrength, width, height } = body;
 
     startSse(reply.raw);
     // Imágenes: ComfyUI puede estar minutos sin emitir progreso (cola, upscale,
@@ -1118,6 +1102,7 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     // stream de chat.
     const stopHeartbeat = startSseHeartbeat(reply.raw);
     reply.raw.once('close', stopHeartbeat);
+    const signal = abortOnClientClose(reply.raw);
 
     const send = (data: object) => {
       try { reply.raw.write(`data: ${JSON.stringify(data)}\n\n`); } catch { /* client gone */ }
@@ -1133,18 +1118,12 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
       send({ type: 'status', message: 'Enviando a generador de imágenes…' });
 
       const imageProvider = createImageProvider(settings.getAll());
-      const imageReq = { prompt, workflowName, loraName, loraStrength, width, height };
-
-      const result = imageProvider.generateWithProgress
-        ? await imageProvider.generateWithProgress(
-            imageReq,
-            (evt) => {
-              if (evt.type === 'progress') send({ type: 'progress', value: evt.value, max: evt.max });
-              else if (evt.type === 'node') send({ type: 'node', nodeId: evt.nodeId, nodeName: evt.nodeName });
-              else if (evt.type === 'preview') send({ type: 'latentPreview', dataUrl: evt.dataUrl });
-            },
-          )
-        : await imageProvider.generate(imageReq);
+      const result = await generateWithOptionalReference(
+        imageProvider,
+        { ...imageOptions, prompt, width, height, signal },
+        null,
+        forwardProgress(send),
+      );
 
       const bgDir = path.join(PROJECT_ROOT, 'data', 'images', 'backgrounds', conversationId);
       fs.mkdirSync(bgDir, { recursive: true });

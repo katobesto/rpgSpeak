@@ -7,9 +7,10 @@ import { SettingsService } from '../settings/settings.service.js';
 import { ProviderRepository } from '../providers/provider.repository.js';
 import { createProvider } from '../../core/llm/provider.factory.js';
 import { createImageProvider } from '../../core/image/image-provider.factory.js';
+import { generateWithOptionalReference } from '../../core/image/image-options.js';
 import { DYNAMISM_BLOCK } from '../../core/image/dynamism-block.js';
 import type { ImageProgressEvent } from '../../core/image/image-provider.interface.js';
-import type { GenerateRequest } from '@rpgspeak/shared';
+import type { GenerateRequest, ImageGenOptions } from '@rpgspeak/shared';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -22,6 +23,13 @@ const PROJECT_ROOT = path.resolve(__dirname, '../../../../');
 const repo = new CharacterRepository();
 const settingsService = new SettingsService();
 const providerRepo = new ProviderRepository();
+
+export interface SceneImageOverrides {
+  providerId?: string;
+  modelId?: string;
+  image?: ImageGenOptions;
+  signal?: AbortSignal;
+}
 
 export class CharacterService {
   list(search?: string, userId?: string, isAdmin = false, storyId?: string): Character[] {
@@ -202,46 +210,9 @@ export class CharacterService {
   async generateSceneImage(
     id: string,
     scenePrompt: string,
-    overrides?: { providerId?: string; modelId?: string; workflowName?: string },
+    overrides?: SceneImageOverrides,
   ): Promise<{ character: Character; generatedPrompt: string }> {
-    const character = this.get(id);
-    const settings = settingsService.getAll();
-    const { provider, modelId } = this.resolveLlmProvider(character, settings, overrides);
-
-    const llmPrompt = this.buildSceneImagePromptText(character, scenePrompt, settings);
-
-    const llm = createProvider(provider);
-    const llmResponse = await llm.generate({
-      messages: [{ role: 'user', content: llmPrompt }],
-      model: modelId,
-      temperature: 0.7,
-      stream: false,
-    });
-    const finalImagePrompt = llmResponse.content.trim();
-
-    const imageProvider = createImageProvider(settings);
-    let buffer: Buffer, filename: string;
-
-    const avatarDiskPath = character.avatar
-      ? path.join(PROJECT_ROOT, 'data', 'images', character.avatar.replace(/^\/images\//, ''))
-      : null;
-
-    if (imageProvider.supportsReference && avatarDiskPath && fs.existsSync(avatarDiskPath)) {
-      ({ buffer, filename } = await imageProvider.generateWithReference!({
-        prompt: finalImagePrompt,
-        referenceImagePath: avatarDiskPath,
-        ...(overrides?.workflowName ? { workflowName: overrides.workflowName } : {}),
-      }));
-    } else {
-      ({ buffer, filename } = await imageProvider.generate({
-        prompt: finalImagePrompt,
-        workflowName: overrides?.workflowName ?? 'image_z_image_turbo',
-      }));
-    }
-
-    const base64 = buffer.toString('base64');
-    const updated = this.addImage(id, base64, filename, false);
-    return { character: updated, generatedPrompt: finalImagePrompt };
+    return this.generateSceneImageWithProgress(id, scenePrompt, () => {}, overrides);
   }
 
   /**
@@ -252,7 +223,7 @@ export class CharacterService {
     id: string,
     scenePrompt: string,
     onEvent: (evt: { type: 'status'; message: string } | ImageProgressEvent) => void,
-    overrides?: { providerId?: string; modelId?: string; workflowName?: string },
+    overrides?: SceneImageOverrides,
   ): Promise<{ character: Character; generatedPrompt: string }> {
     const character = this.get(id);
     const settings = settingsService.getAll();
@@ -270,32 +241,23 @@ export class CharacterService {
     });
     const finalImagePrompt = llmResponse.content.trim();
 
-    onEvent({ type: 'status', message: 'Generando imagen…' });
+    overrides?.signal?.throwIfAborted();
 
-    const imageProvider = createImageProvider(settings);
-    let buffer: Buffer, filename: string;
+    onEvent({ type: 'status', message: 'Generando imagen…' });
 
     const avatarDiskPath = character.avatar
       ? path.join(PROJECT_ROOT, 'data', 'images', character.avatar.replace(/^\/images\//, ''))
       : null;
-    const onProgress = (evt: ImageProgressEvent) => onEvent(evt);
+    const reference = avatarDiskPath && fs.existsSync(avatarDiskPath) ? avatarDiskPath : null;
 
-    if (imageProvider.supportsReference && avatarDiskPath && fs.existsSync(avatarDiskPath)) {
-      ({ buffer, filename } = await imageProvider.generateWithReference!({
-        prompt: finalImagePrompt,
-        referenceImagePath: avatarDiskPath,
-        ...(overrides?.workflowName ? { workflowName: overrides.workflowName } : {}),
-      }, onProgress));
-    } else if (imageProvider.generateWithProgress) {
-      ({ buffer, filename } = await imageProvider.generateWithProgress({
-        prompt: finalImagePrompt,
-        workflowName: overrides?.workflowName ?? 'image_z_image_turbo',
-      }, onProgress));
-    } else {
-      ({ buffer, filename } = await imageProvider.generate({
-        prompt: finalImagePrompt,
-        workflowName: overrides?.workflowName ?? 'image_z_image_turbo',
-      }));
+    const { buffer, filename, referenceUsed } = await generateWithOptionalReference(
+      createImageProvider(settings),
+      { ...overrides?.image, prompt: finalImagePrompt, signal: overrides?.signal },
+      reference,
+      onEvent,
+    );
+    if (reference && !referenceUsed) {
+      onEvent({ type: 'warning', message: 'Este workflow no usa imagen de referencia: el parecido depende solo de la descripción del personaje.' });
     }
 
     const base64 = buffer.toString('base64');

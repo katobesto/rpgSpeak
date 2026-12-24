@@ -1,11 +1,12 @@
 import { api } from './client.ts';
-import type { Character, CreateCharacterDto, UpdateCharacterDto } from '@rpgspeak/shared';
+import type { Character, CreateCharacterDto, ImageGenOptions, UpdateCharacterDto } from '@rpgspeak/shared';
 
 export type CharacterSceneImageSseEvent =
   | { type: 'status';   message: string }
   | { type: 'node';     nodeId: string; nodeName: string }
   | { type: 'progress'; value: number; max: number }
   | { type: 'preview';  dataUrl: string }
+  | { type: 'warning';  message: string }
   | { type: 'done';     imageUrl: string; generatedPrompt: string }
   | { type: 'error';    message: string };
 
@@ -40,7 +41,7 @@ export const charactersApi = {
   /** Opens an SSE stream for gallery scene-image generation. Returns a cleanup function. */
   streamSceneImage: (
     id: string,
-    opts: { scenePrompt: string; providerId?: string; modelId?: string; workflowName?: string },
+    opts: { scenePrompt: string; providerId?: string; modelId?: string } & ImageGenOptions,
     onEvent: (evt: CharacterSceneImageSseEvent) => void,
   ): (() => void) => {
     const controller = new AbortController();

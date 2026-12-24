@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import type { BzWorkflow } from '@rpgspeak/shared';
 import type { ImageProvider, ImageGenRequest, ImageGenResult, ImageProgressEvent } from '../image-provider.interface.js';
 
 interface BzImageInfo {
@@ -25,63 +26,69 @@ export class BzComfyImageProvider implements ImageProvider {
     req: ImageGenRequest,
     onProgress: (evt: ImageProgressEvent) => void,
   ): Promise<ImageGenResult> {
-    const workflow = req.workflowName ?? this.defaultWorkflow;
-    if (!workflow) {
-      throw new Error(
-        'bzComfy: no hay workflow configurado. Configura bzComfyWorkflow en Ajustes → Integraciones.',
-      );
-    }
-    const promptId = await this.startGeneration(workflow, req.prompt, req.negativePrompt, undefined, req.loraName, req.loraStrength, req.megapixel, req.aspectRatio, req.width, req.height, req.baseModel, req.powerLoraUpdates);
-    const info = await this.waitForImage(promptId, onProgress);
-    const buffer = await this.downloadImage(info);
-    return { buffer, filename: info.filename };
+    return this.run(req, undefined, onProgress);
   }
 
   async generateWithReference(
     req: ImageGenRequest & { referenceImagePath: string },
     onProgress?: (evt: ImageProgressEvent) => void,
   ): Promise<ImageGenResult> {
-    const workflow = req.workflowName ?? this.defaultWorkflow;
-    if (!workflow) {
-      throw new Error('bzComfy: no hay workflow configurado.');
-    }
     const referenceImageName = await this.uploadReference(req.referenceImagePath);
-    const promptId = await this.startGeneration(
-      workflow,
-      req.prompt,
-      req.negativePrompt,
-      referenceImageName,
-    );
-    const info = await this.waitForImage(promptId, onProgress ?? (() => {}));
+    return this.run(req, referenceImageName, onProgress ?? (() => {}));
+  }
+
+  async workflowAcceptsReference(workflowName?: string): Promise<boolean> {
+    const id = workflowName ?? this.defaultWorkflow;
+    const res = await fetch(`${this.baseUrl}/api/workflows`, {
+      headers: { Authorization: `Bearer ${this.apiToken}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`bzComfy: error leyendo los workflows (${res.status})`);
+    const workflow = ((await res.json()) as BzWorkflow[]).find((w) => w.id === id);
+    if (!workflow) throw new Error(`bzComfy: el workflow "${id}" no existe`);
+    return workflow.hasImageInput || !!workflow.hasMultiImageInput;
+  }
+
+  private async run(
+    req: ImageGenRequest,
+    referenceImageName: string | undefined,
+    onProgress: (evt: ImageProgressEvent) => void,
+  ): Promise<ImageGenResult> {
+    req.signal?.throwIfAborted();
+    const promptId = await this.startGeneration(req, referenceImageName);
+    let info: BzImageInfo;
+    try {
+      info = await this.waitForImage(promptId, onProgress, req.signal);
+    } catch (err) {
+      // Cancelado, agotado el tiempo o perdida la conexión: nadie recogerá el
+      // resultado, así que se libera la GPU. Si ya había terminado, no hace nada.
+      await this.cancel(promptId);
+      throw err;
+    }
     const buffer = await this.downloadImage(info);
     return { buffer, filename: info.filename };
   }
 
-  private async startGeneration(
-    workflow: string,
-    prompt: string,
-    negativePrompt?: string,
-    referenceImageName?: string,
-    loraName?: string,
-    loraStrength?: number,
-    megapixel?: string,
-    aspectRatio?: string,
-    width?: number,
-    height?: number,
-    baseModel?: string,
-    powerLoraUpdates?: Array<{ key: string; on: boolean; strength?: number }>,
-  ): Promise<string> {
-    const body: Record<string, unknown> = { workflow, prompt };
-    if (negativePrompt) body.negativePrompt = negativePrompt;
-    if (referenceImageName) body.referenceImageName = referenceImageName;
-    if (loraName !== undefined) body.loraName = loraName;
-    if (loraStrength !== undefined) body.loraStrength = loraStrength;
-    if (megapixel !== undefined) body.megapixel = megapixel;
-    if (aspectRatio !== undefined) body.aspectRatio = aspectRatio;
-    if (width !== undefined) body.width = width;
-    if (height !== undefined) body.height = height;
-    if (baseModel !== undefined) body.baseModel = baseModel;
-    if (powerLoraUpdates !== undefined) body.powerLoraUpdates = powerLoraUpdates;
+  private async cancel(promptId: string): Promise<void> {
+    try {
+      await fetch(`${this.baseUrl}/api/cancel/${encodeURIComponent(promptId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.apiToken}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch { /* bzComfy no responde: no hay nada más que hacer */ }
+  }
+
+  private async startGeneration(req: ImageGenRequest, referenceImageName?: string): Promise<string> {
+    // La señal no viaja en esta petición: abortarla a medias dejaría un trabajo en
+    // cola sin promptId con el que cancelarlo. `run` la comprueba justo después.
+    const { signal: _signal, workflowName, ...options } = req;
+    const body = {
+      ...options,
+      referenceImagePath: undefined,
+      workflow: workflowName ?? this.defaultWorkflow,
+      referenceImageName,
+    };
 
     const res = await fetch(`${this.baseUrl}/api/generate`, {
       method: 'POST',
@@ -107,12 +114,16 @@ export class BzComfyImageProvider implements ImageProvider {
 
   // Consumes bzComfy's SSE progress stream using Node.js native fetch.
   // Forwards progress/node events via onProgress; resolves with the final image info.
-  private async waitForImage(promptId: string, onProgress: (evt: ImageProgressEvent) => void): Promise<BzImageInfo> {
-    const url =
-      `${this.baseUrl}/api/progress/${encodeURIComponent(promptId)}` +
-      `?token=${encodeURIComponent(this.apiToken)}`;
-
-    const res = await fetch(url, { signal: AbortSignal.timeout(600_000) });
+  private async waitForImage(
+    promptId: string,
+    onProgress: (evt: ImageProgressEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<BzImageInfo> {
+    const timeout = AbortSignal.timeout(600_000);
+    const res = await fetch(`${this.baseUrl}/api/progress/${encodeURIComponent(promptId)}`, {
+      headers: { Authorization: `Bearer ${this.apiToken}` },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
     if (!res.ok || !res.body) {
       throw new Error(`bzComfy: SSE de progreso falló (${res.status})`);
     }
@@ -145,6 +156,9 @@ export class BzComfyImageProvider implements ImageProvider {
           } else if (evt.type === 'preview') {
             const d = evt.data as { image?: string };
             if (d.image) onProgress({ type: 'preview', dataUrl: d.image });
+          } else if (evt.type === 'warning') {
+            const d = evt.data as { message?: string };
+            if (d.message) onProgress({ type: 'warning', message: d.message });
           } else if (evt.type === 'images') {
             const d = evt.data as { images?: BzImageInfo[]; final?: boolean };
             if (d.images && d.images.length > 0 && !finalImageLocked) {
@@ -161,7 +175,7 @@ export class BzComfyImageProvider implements ImageProvider {
         }
       }
     } finally {
-      try { reader.cancel(); } catch { /* ignore */ }
+      reader.cancel().catch(() => { /* ya cerrado */ });
     }
 
     if (imageInfo) return imageInfo;

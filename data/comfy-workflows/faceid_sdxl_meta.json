@@ -4,5 +4,13 @@
   "negativeNodeId": "3",
   "imageNodeId": "4",
   "finalNodeId": "10",
-  "defaultNegativePrompt": "ugly, deformed, noisy, blurry, low quality, watermark, text, signature, extra limbs, bad anatomy, monochrome, grayscale, black and white, desaturated, pencil sketch, charcoal drawing"
+  "defaultNegativePrompt": "ugly, deformed, noisy, blurry, low quality, watermark, text, signature, extra limbs, bad anatomy, monochrome, grayscale, black and white, desaturated, pencil sketch, charcoal drawing",
+  "samplerStepsControl": {
+    "label": "Pasos del sampler",
+    "nodeId": "8",
+    "input": "steps",
+    "min": 1,
+    "max": 60,
+    "default": 6
+  }
 }

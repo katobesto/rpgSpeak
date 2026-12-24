@@ -42,3 +42,11 @@ export function startSseHeartbeat(res: ServerResponse, everyMs: number = SSE_HEA
   }, everyMs);
   return () => clearInterval(timer);
 }
+
+/** Señal que se dispara si el cliente cierra la conexión antes de que la respuesta
+ *  termine (botón Cancelar, pestaña cerrada). El cierre normal no la dispara. */
+export function abortOnClientClose(res: ServerResponse): AbortSignal {
+  const controller = new AbortController();
+  res.once('close', () => { if (!res.writableEnded) controller.abort(); });
+  return controller.signal;
+}

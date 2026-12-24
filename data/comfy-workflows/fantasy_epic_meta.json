@@ -2,5 +2,13 @@
   "label": "Fantasy Épico (Juggernaut + LoRA)",
   "promptNodeId": "6",
   "negativeNodeId": "7",
-  "loraNodeId": "11"
+  "loraNodeId": "11",
+  "samplerStepsControl": {
+    "label": "Pasos del sampler",
+    "nodeId": "3",
+    "input": "steps",
+    "min": 1,
+    "max": 60,
+    "default": 30
+  }
 }

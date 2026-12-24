@@ -188,6 +188,7 @@ async function createUser() {
 const state = {
   generating: false,
   eventSource: null,
+  promptId: null,
   hasProgress: false,
   previewFrames: 0,       // binary preview frames received this generation
   stepsSincePreview: 0,   // progress steps without a preview frame
@@ -1098,6 +1099,7 @@ async function generate() {
     }
 
     if (data.seed != null) el('seed-input').value = data.seed
+    state.promptId = data.promptId
     connectSSE(data.promptId)
   } catch (err) {
     setGenerating(false)
@@ -1259,7 +1261,8 @@ async function stopGeneration() {
   btn.textContent = 'Parando...'
   btn.disabled = true
   try {
-    await apiFetch('/api/stop', { method: 'POST' })
+    // Cancela solo esta generación: /api/stop pararía también la de otro cliente
+    await apiFetch(state.promptId ? `/api/cancel/${state.promptId}` : '/api/stop', { method: 'POST' })
   } finally {
     btn.textContent = 'Parar'
     btn.disabled = false

@@ -1,10 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { X, Download, RotateCcw, ChevronLeft, ChevronRight, Sparkles, Loader2, Trash2, Check, ChevronDown } from 'lucide-react';
+import { X, Download, RotateCcw, ChevronLeft, ChevronRight, Sparkles, Loader2, Trash2, Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLightboxStore } from '../../stores/lightbox.store.ts';
 import { useImagePanZoom } from '../../hooks/useImagePanZoom.ts';
 import { useBackHandler } from '../../hooks/useBackHandler.ts';
+import { useImageWorkflow, usesReferenceImage } from '../../hooks/useImageWorkflow.ts';
 import { charactersApi } from '../../api/characters.ts';
+import { ImageOptionsModal } from './ImageOptionsModal.tsx';
 
 export function ImageLightbox() {
   const { src, name, gallery, index, characterId, close, next, prev, addGenerated, removeFromGallery } = useLightboxStore();
@@ -22,6 +24,9 @@ export function ImageLightbox() {
   const [livePreview, setLivePreview] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const image = useImageWorkflow(!!characterId);
   const cancelRef = useRef<(() => void) | null>(null);
 
   // Reset the scene-generation panel whenever the lightbox targets a different character
@@ -33,6 +38,8 @@ export function ImageLightbox() {
     setStatusMessage(null);
     setProgress(null);
     setLivePreview(null);
+    setNotice(null);
+    setOptionsOpen(false);
   }, [characterId]);
 
   // Cancel any in-flight generation stream on unmount
@@ -45,14 +52,14 @@ export function ImageLightbox() {
   useEffect(() => {
     if (!src) return;
     const handler = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT';
+      const typing = optionsOpen || ['TEXTAREA', 'INPUT', 'SELECT'].includes((e.target as HTMLElement)?.tagName);
       if (e.key === 'Escape') close();
       else if (!typing && hasGallery && e.key === 'ArrowRight') next();
       else if (!typing && hasGallery && e.key === 'ArrowLeft') prev();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [src, close, next, prev, hasGallery]);
+  }, [src, close, next, prev, hasGallery, optionsOpen]);
   useBackHandler(!!src, close);
 
   // Prevent body scroll while open
@@ -72,10 +79,11 @@ export function ImageLightbox() {
     setStatusMessage('Iniciando…');
     setProgress(null);
     setLivePreview(null);
+    setNotice(null);
 
     cancelRef.current = charactersApi.streamSceneImage(
       characterId,
-      { scenePrompt: scenePrompt.trim() },
+      { scenePrompt: scenePrompt.trim(), ...image.request },
       (evt) => {
         if (evt.type === 'status') {
           setStatusMessage(evt.message);
@@ -87,6 +95,8 @@ export function ImageLightbox() {
           setProgress({ value: evt.value, max: evt.max });
         } else if (evt.type === 'preview') {
           setLivePreview(evt.dataUrl);
+        } else if (evt.type === 'warning') {
+          setNotice(evt.message);
         } else if (evt.type === 'done') {
           addGenerated(evt.imageUrl);
           setLastGeneratedPrompt(evt.generatedPrompt);
@@ -108,10 +118,8 @@ export function ImageLightbox() {
     );
   }
 
-  // Aborta la conexión SSE y devuelve el panel a estado inactivo. La generación
-  // ya encolada en el proveedor de imagen (ComfyUI/bzComfy) puede seguir
-  // corriendo en el servidor — esto solo deja de esperar/mostrar su resultado,
-  // igual que el "Cancelar" de la generación de escena del chat.
+  // Aborta la conexión SSE y devuelve el panel a estado inactivo. Con bzComfy el
+  // servidor cancela además el trabajo en ComfyUI; otros proveedores pueden seguir.
   function handleCancel() {
     cancelRef.current?.();
     cancelRef.current = null;
@@ -276,6 +284,38 @@ export function ImageLightbox() {
                 </div>
               </div>
             )}
+            {image.available && (
+              <div className="mb-2 flex items-center gap-2">
+                <select
+                  aria-label="Workflow"
+                  title={usesReferenceImage(image.workflow) ? 'Usa el avatar como imagen de referencia' : 'Genera solo a partir del texto'}
+                  value={image.workflow?.id ?? ''}
+                  onChange={(e) => image.selectWorkflow(e.target.value)}
+                  disabled={generating || image.workflows.length === 0}
+                  className="flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs text-white border border-white/15 bg-neutral-900 focus:border-white/40 focus:outline-none disabled:opacity-50"
+                >
+                  {image.workflows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+                  {image.workflows.length === 0 && (
+                    <option value="">{image.isLoading ? 'Cargando workflows…' : 'Workflow predeterminado'}</option>
+                  )}
+                </select>
+                <button
+                  onClick={() => setOptionsOpen(true)}
+                  disabled={generating || !image.workflow}
+                  title="LoRA, resolución, modelo y demás opciones del workflow"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 transition-colors flex-shrink-0 disabled:opacity-50"
+                >
+                  <SlidersHorizontal size={13} />
+                  Opciones avanzadas
+                  {image.changedCount > 0 && (
+                    <span className="px-1.5 rounded-full bg-accent text-white tabular-nums" title="Opciones modificadas">{image.changedCount}</span>
+                  )}
+                </button>
+              </div>
+            )}
+            {image.available && image.error && (
+              <p className="mb-2 text-[11px] text-amber-400">No se pudieron cargar los workflows: {image.error}</p>
+            )}
             <div className="flex items-end gap-2">
               <textarea
                 value={scenePrompt}
@@ -286,7 +326,7 @@ export function ImageLightbox() {
               />
               <button
                 onClick={generating ? handleCancel : handleGenerate}
-                title={generating ? 'Cancelar generación' : 'El personaje mantiene su identidad visual (usa su avatar como referencia); la escena solo cambia pose, acción y contexto'}
+                title={generating ? 'Cancelar generación' : 'Combina la ficha del personaje con la escena; si el workflow admite imagen, usa además su avatar como referencia'}
                 className={`flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors flex-shrink-0 ${
                   generating ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-accent hover:bg-accent-hover text-white'
                 }`}
@@ -296,6 +336,7 @@ export function ImageLightbox() {
               </button>
             </div>
             {genError && <p className="mt-1.5 text-[11px] text-red-400">{genError}</p>}
+            {notice && !genError && <p className="mt-1.5 text-[11px] text-amber-400">{notice}</p>}
             {lastGeneratedPrompt && !genError && (
               <div className="mt-1.5">
                 <button
@@ -311,6 +352,16 @@ export function ImageLightbox() {
               </div>
             )}
           </div>
+          {image.workflow && (
+            <ImageOptionsModal
+              open={optionsOpen}
+              onClose={() => setOptionsOpen(false)}
+              workflow={image.workflow}
+              values={image.values}
+              onChange={image.setValues}
+              onReset={image.resetValues}
+            />
+          )}
         </div>
       ) : (
         /* Usage hint */

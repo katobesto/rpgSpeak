@@ -57,7 +57,7 @@ export const authApi = {
 
   /** Generate a new portrait using the user's avatar as FaceID reference + appearance as prompt. */
   generateInspiration: (customPrompt?: string) =>
-    authRequest<{ imageUrl: string }>('/generate/user-inspiration', {
+    authRequest<{ imageUrl: string; referenceUsed?: boolean }>('/generate/user-inspiration', {
       method: 'POST',
       body: JSON.stringify({ customPrompt }),
     }),
