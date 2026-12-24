@@ -595,6 +595,22 @@ export interface SceneImage {
   description?: string;
 }
 
+/** Cambio en un fragmento del prompt. `before` null = añadido; `after` null = eliminado. */
+export interface ImageChatChange { before: string | null; after: string | null }
+
+/** Turno de la conversación sobre las imágenes de una escena (metadata.imageChat). */
+export interface ImageChatEntry {
+  role: 'user' | 'assistant';
+  content: string;
+  /** Imagen que el usuario enseña al modelo en este turno */
+  imageUrl?: string;
+  /** Prompt con el que se generó esa imagen */
+  imagePrompt?: string;
+  /** Prompt completo tras este turno, si lo cambió */
+  prompt?: string;
+  changes?: ImageChatChange[];
+}
+
 // ─── Background Image (per-conversation) ──────────────────────────────────────
 
 export interface BackgroundImage {
@@ -876,6 +892,8 @@ export interface GenerateRequest {
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
+  /** Imágenes adjuntas como data URL. Solo sirven con modelos que admiten visión. */
+  images?: string[];
 }
 
 export interface GenerateResponse {

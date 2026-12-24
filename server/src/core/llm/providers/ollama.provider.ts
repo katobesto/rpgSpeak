@@ -21,6 +21,14 @@ interface OllamaModel {
   details?: { parameter_size?: string };
 }
 
+/** Ollama recibe las imágenes en base64 puro, sin el prefijo de data URL. */
+function toOllamaMessages(messages: GenerateRequest['messages']) {
+  return normalizeStrictTemplateMessages(messages).map(({ images, ...message }) => ({
+    ...message,
+    ...(images?.length ? { images: images.map((url) => url.replace(/^data:[^,]*,/, '')) } : {}),
+  }));
+}
+
 export class OllamaProvider implements LLMProvider {
   readonly type = 'ollama';
 
@@ -54,7 +62,7 @@ export class OllamaProvider implements LLMProvider {
       // ~15 mensajes SYSTEM del footer salen de distribución en plantillas
       // que solo admiten un system inicial. Se normalizan igual que en
       // LM Studio — ver normalize-messages.ts.
-      messages: normalizeStrictTemplateMessages(request.messages),
+      messages: toOllamaMessages(request.messages),
       stream: false,
       options: {
         temperature: request.temperature,
@@ -89,7 +97,7 @@ export class OllamaProvider implements LLMProvider {
   async *stream(request: GenerateRequest): AsyncGenerator<string, GenerateResponse, unknown> {
     const body = {
       model: request.model ?? '',
-      messages: normalizeStrictTemplateMessages(request.messages),
+      messages: toOllamaMessages(request.messages),
       stream: true,
       options: {
         temperature: request.temperature,

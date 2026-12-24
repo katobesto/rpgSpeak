@@ -1,10 +1,8 @@
 import { api, getAuthHeader } from './client.ts';
-import type { BackgroundImage, ConversationBackground, Conversation, ImageGenOptions } from '@rpgspeak/shared';
+import type { BackgroundImage, ConversationBackground, Conversation, ImageChatEntry, ImageGenOptions } from '@rpgspeak/shared';
 
 export type SceneImageSseEvent =
   | { type: 'status';        message: string }
-  /** Prompt que ha escrito el LLM al retocar una imagen */
-  | { type: 'prompt';        prompt: string }
   | { type: 'node';          nodeId: string; nodeName: string }
   | { type: 'progress';      value: number; max: number }
   | { type: 'latentPreview'; dataUrl: string }
@@ -18,8 +16,6 @@ export function streamSceneImage(
     conversationId: string;
     messageId: string;
     customPrompt?: string;
-    /** Cambios que el LLM aplica a `customPrompt` antes de generar */
-    retouchInstructions?: string;
     useFaceReference?: boolean;
     referenceCharId?: string;
   },
@@ -72,6 +68,22 @@ export function streamSceneImage(
 
   return () => controller.abort();
 }
+
+/** Un turno de la conversación sobre las imágenes de una escena. Devuelve la conversación
+ *  entera; si el LLM ha cambiado el prompt, viene en la última entrada. */
+export const sendRetouchMessage = (body: {
+  conversationId: string;
+  messageId: string;
+  prompt: string;
+  content: string;
+  /** Imagen que se enseña en este turno */
+  imageUrl?: string;
+  /** Última imagen enseñada, reducida, como data URL */
+  image?: string;
+}) => api.post<{ chat: ImageChatEntry[] }>('/generate/retouch-chat', body);
+
+export const clearRetouchChat = (messageId: string) =>
+  api.deleteWithBody<{ chat: ImageChatEntry[] }>('/generate/retouch-chat', { messageId });
 
 export type BackgroundImageSseEvent =
   | { type: 'status';        message: string }

@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { MemoryEntry, BackgroundImage, ConversationBackground } from '@rpgspeak/shared';
+import type { ChatMessage, ImageChatEntry, MemoryEntry, BackgroundImage, ConversationBackground } from '@rpgspeak/shared';
 import { matchCharacterName } from '@rpgspeak/shared';
 import { generateStream, type AffinityUpdate } from '../../core/conversation/engine.js';
 import { ValidationError, NotFoundError } from '../../shared/errors.js';
@@ -19,7 +19,8 @@ import { createImageProvider } from '../../core/image/image-provider.factory.js'
 import { generateWithOptionalReference, imageOptionsSchema } from '../../core/image/image-options.js';
 import type { ImageProgressEvent, ImageProvider } from '../../core/image/image-provider.interface.js';
 import { DYNAMISM_BLOCK } from '../../core/image/dynamism-block.js';
-import { buildRetouchPrompt, cleanRetouchedPrompt } from '../../core/image/retouch-prompt.js';
+import { assertNoSexualizedMinors } from '../../core/image/minor-safety.js';
+import { buildRetouchEdit, buildRetouchMessages, mergeChanges, parseRetouchEdit, parseRetouchReply } from '../../core/image/retouch-chat.js';
 import { getUserById } from '../auth/auth.service.js';
 import { MemoryRepository } from '../../core/memory/memory.repository.js';
 
@@ -70,8 +71,8 @@ async function requireReferenceAvatar(
   return avatarDiskPath;
 }
 
-/** Llama al modelo predeterminado con un único prompt y devuelve su texto. */
-async function runDefaultLlm(prompt: string): Promise<string> {
+/** Llama al modelo predeterminado y devuelve su texto. */
+async function runDefaultLlm(prompt: string | ChatMessage[], temperature = 0.7): Promise<string> {
   const settings = new SettingsService();
   const provRepo = new ProviderRepository();
   const providerId = settings.get('defaultProviderId') as string | null;
@@ -80,12 +81,49 @@ async function runDefaultLlm(prompt: string): Promise<string> {
     throw new ValidationError('No hay ningún provider configurado. Configura uno en Settings → Providers.');
   }
   const response = await createProvider(providerRecord).generate({
-    messages: [{ role: 'user', content: prompt }],
+    messages: typeof prompt === 'string' ? [{ role: 'user', content: prompt }] : prompt,
     model: (settings.get('defaultModelId') as string | null) ?? '',
-    temperature: 0.7,
+    temperature,
     stream: false,
   });
   return response.content.trim();
+}
+
+function getImageChat(msgRepo: MessageRepository, messageId: string): ImageChatEntry[] {
+  const chat = (msgRepo.findById(messageId)?.metadata as Record<string, unknown> | undefined)?.imageChat;
+  return Array.isArray(chat) ? (chat as ImageChatEntry[]) : [];
+}
+
+/** Resumen de la escena para hablar de su imagen: quién sale, cómo es, dónde y qué pasa. */
+function describeSceneContext(conversationId: string, messageId: string, userId?: string): string {
+  const conversation = new ConversationRepository().findById(conversationId);
+  if (!conversation) throw new NotFoundError('Conversation', conversationId);
+  const msgRepo = new MessageRepository();
+  const message = msgRepo.findById(messageId);
+  if (!message || message.conversationId !== conversationId) throw new NotFoundError('Message', messageId);
+
+  const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+  const charRepo = new CharacterRepository();
+  const characters = conversation.characters
+    .map((link: { characterId: string }) => charRepo.findById(link.characterId))
+    .filter((c): c is NonNullable<typeof c> => !!c);
+  const names = new Map(characters.map((c) => [c.id, c.name]));
+  const cast = characters.map((c) => `- ${c.name}: ${cut((c.imageDescription || c.description || '').trim(), 700)}`);
+  const user = userId ? getUserById(userId) : null;
+  if (user?.appearance?.trim()) cast.push(`- ${user.displayName} (the user's character): ${cut(user.appearance.trim(), 700)}`);
+
+  const all = msgRepo.findByConversation(conversationId).filter((m) => m.role !== 'system');
+  const until = all.findIndex((m) => m.id === messageId);
+  const recent = all
+    .slice(0, until + 1)
+    .slice(-3)
+    .map((m) => `${m.role === 'user' ? 'User' : (names.get(m.characterId ?? '') ?? 'Narrator')}: ${cut(m.content, 2500)}`);
+
+  return [
+    cast.length ? `CHARACTERS:\n${cast.join('\n')}` : '',
+    conversation.currentLocation?.trim() ? `PLACE: ${conversation.currentLocation.trim()}` : '',
+    `SCENE (the last message is the moment of the image):\n${recent.join('\n\n')}`,
+  ].filter(Boolean).join('\n\n');
 }
 
 /** Reenvía el progreso del proveedor con los nombres de evento que espera el chat. */
@@ -639,6 +677,92 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ success: true, data: { result: await runDefaultLlm(prompt) } });
   });
 
+  // ── POST /generate/retouch-chat ───────────────────────────────────────────
+  // Conversación sobre las imágenes de una escena: el LLM responde en español y, si el
+  // turno lo pide, actualiza el prompt de imagen (en inglés). No genera nada. Se guarda
+  // en metadata.imageChat del mensaje, así que se puede retomar más tarde.
+  app.post('/retouch-chat', async (req, reply) => {
+    const { conversationId, messageId, prompt, content, imageUrl, image } = z.object({
+      conversationId: z.string(),
+      messageId:      z.string(),
+      prompt:         z.string().min(1).max(20_000),
+      content:        z.string().trim().min(1).max(4000),
+      imageUrl:       z.string().max(500).optional(),  // imagen que se enseña en este turno
+      // Contenido, ya reducido, de la última imagen enseñada (en este turno o antes)
+      image:          z.string().startsWith('data:image/').max(8_000_000).optional(),
+    }).parse(req.body);
+
+    const userId = (req as any).authUser?.userId as string | undefined;
+    const msgRepo = new MessageRepository();
+    const context = describeSceneContext(conversationId, messageId, userId);
+    const shown = imageUrl
+      ? getSceneImages((msgRepo.findById(messageId)?.metadata ?? {}) as Record<string, unknown>).find((i) => i.url === imageUrl)
+      : undefined;
+    const turn: ImageChatEntry = {
+      role: 'user',
+      content,
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(shown?.description ? { imagePrompt: shown.description } : {}),
+    };
+
+    const history = [...getImageChat(msgRepo, messageId), turn].slice(-60);
+    if (history[0].role === 'assistant') history.shift();
+
+    let output: string;
+    try {
+      output = await runDefaultLlm(buildRetouchMessages(context, prompt, history, image), 0.4);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      if (!image || !/image|vision|mmproj|multimodal/i.test(detail)) throw err;
+      if (imageUrl) {
+        throw new ValidationError('El modelo que tienes cargado no puede ver imágenes. Carga uno con visión (en llama.cpp hay que añadir su archivo mmproj) o elige otro en Ajustes → Generación.');
+      }
+      // Se enseñó con otro modelo y el actual no ve imágenes: se sigue hablando sin ella
+      output = await runDefaultLlm(buildRetouchMessages(context, prompt, history), 0.4);
+    }
+    const { reply: spoken, wantsChange } = parseRetouchReply(output);
+    if (!spoken) throw new Error('El modelo no ha respondido. Prueba de nuevo.');
+
+    let edited: ReturnType<typeof parseRetouchEdit> = { prompt: null, changes: [] };
+    if (wantsChange) {
+      edited = parseRetouchEdit(await runDefaultLlm(buildRetouchEdit(prompt, history, spoken), 0.2), prompt);
+      if (edited.prompt && edited.changes.length) {
+        // Si el repaso falla se conserva lo hecho: el usuario ve el prompt y puede seguir
+        const review = await runDefaultLlm(buildRetouchEdit(edited.prompt, history, spoken, true), 0.2).catch(() => '');
+        const reviewed = parseRetouchEdit(review, edited.prompt);
+        if (reviewed.prompt && reviewed.changes.length) {
+          edited = { prompt: reviewed.prompt, changes: mergeChanges(edited.changes, reviewed.changes) };
+        }
+      }
+    }
+
+    assertNoSexualizedMinors(`${content}\n${edited.prompt ?? prompt}`);
+
+    const answer: ImageChatEntry = {
+      role: 'assistant',
+      // Que no parezca hecho lo que no se ha podido aplicar
+      content: wantsChange && !edited.prompt ? `${spoken}\n\n(No he llegado a cambiar el prompt: dímelo de otra forma o edítalo a mano.)` : spoken,
+      ...(edited.prompt ? { prompt: edited.prompt, changes: edited.changes } : {}),
+    };
+    // Se relee: mientras respondía el modelo pudo guardarse una imagen nueva
+    const metadata = (msgRepo.findById(messageId)?.metadata ?? {}) as Record<string, unknown>;
+    const chat = [...getImageChat(msgRepo, messageId), turn, answer];
+    msgRepo.update(messageId, { metadata: { ...metadata, imageChat: chat } });
+    return reply.send({ success: true, data: { chat } });
+  });
+
+  // DELETE /generate/retouch-chat — empieza la conversación de cero
+  app.delete('/retouch-chat', async (req, reply) => {
+    const { messageId } = z.object({ messageId: z.string() }).parse(req.body);
+    const msgRepo = new MessageRepository();
+    const message = msgRepo.findById(messageId);
+    if (!message) throw new NotFoundError('Message', messageId);
+    const metadata = { ...((message.metadata ?? {}) as Record<string, unknown>) };
+    delete metadata.imageChat;
+    msgRepo.update(messageId, { metadata });
+    return reply.send({ success: true, data: { chat: [] } });
+  });
+
   // ── POST /generate/analyze ───────────────────────────────────────────────
   // Re-runs the fast-LLM analysis for an existing assistant message (retry).
   app.post('/analyze', async (req, reply) => {
@@ -921,18 +1045,16 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
   // ── POST /generate/scene-image-sse ────────────────────────────────────────
   // Like scene-image but streams SSE events with real-time ComfyUI progress.
-  // Events: status | prompt (retoque) | progress | preview | done | error
+  // Events: status | progress | preview | done | error
   app.post('/scene-image-sse', async (req, reply) => {
     const {
-      conversationId, messageId, customPrompt, retouchInstructions,
+      conversationId, messageId, customPrompt,
       useFaceReference = false, referenceCharId,
       ...imageOptions
     } = imageOptionsSchema.extend({
       conversationId:   z.string(),
       messageId:        z.string(),
       customPrompt:     z.string().optional(),
-      // Con customPrompt como base, el LLM lo reescribe aplicando estos cambios
-      retouchInstructions: z.string().max(4000).optional(),
       useFaceReference: z.boolean().optional(),
       referenceCharId:  z.string().optional(),
     }).parse(req.body);
@@ -959,15 +1081,8 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
       // ── Step 1: build image prompt ───────────────────────────────────────
       let sceneDescription: string;
-      const basePrompt = customPrompt?.trim();
-      const changes = retouchInstructions?.trim();
-      if (basePrompt && changes) {
-        send({ type: 'status', message: 'Reescribiendo el prompt…' });
-        sceneDescription = cleanRetouchedPrompt(await runDefaultLlm(buildRetouchPrompt(basePrompt, changes)));
-        if (!sceneDescription) throw new Error('El modelo no ha devuelto un prompt. Prueba de nuevo o cambia las instrucciones.');
-        send({ type: 'prompt', prompt: sceneDescription });
-      } else if (basePrompt) {
-        sceneDescription = basePrompt;
+      if (customPrompt?.trim()) {
+        sceneDescription = customPrompt.trim();
       } else {
         send({ type: 'status', message: 'Describiendo la escena…' });
         const userId = (req as any).authUser?.userId as string | undefined;
@@ -987,7 +1102,6 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
 
       const scenesDir = path.join(PROJECT_ROOT, 'data', 'images', 'scenes', conversationId);
       fs.mkdirSync(scenesDir, { recursive: true });
-      const existingMeta = (message.metadata ?? {}) as Record<string, unknown>;
 
       if (progressiveMeta) {
         const { waitForPreview, waitForFinal, disconnect } = await comfyProvider.startProgressiveWithProgress(
@@ -1016,7 +1130,8 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
         const previewUrl = `/images/scenes/${conversationId}/${previewFilename}`;
         const sseGenToken = Date.now().toString(36) + Math.random().toString(36).slice(2);
         const ssePreviewEntry: SceneImage = { url: previewUrl, pending: true, token: sseGenToken, description: sceneDescription };
-        msgRepo.update(messageId, { metadata: { ...existingMeta, sceneImages: [...getSceneImages(existingMeta), ssePreviewEntry] } });
+        const currentMeta = (msgRepo.findById(messageId)?.metadata ?? {}) as Record<string, unknown>;
+        msgRepo.update(messageId, { metadata: { ...currentMeta, sceneImages: [...getSceneImages(currentMeta), ssePreviewEntry] } });
         send({ type: 'preview', imageUrl: previewUrl, sceneDescription });
 
         // Final (background — don't await before ending SSE)

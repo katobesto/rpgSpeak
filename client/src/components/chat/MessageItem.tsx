@@ -670,7 +670,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
                   {!img.pending && img.description && (
                     <button
                       onClick={() => setRetouching(img)}
-                      title="Cambiar algo de esta imagen y generar una nueva"
+                      title="Hablar con el modelo sobre esta imagen y generar otra"
                       className="mt-1 flex items-center gap-1 px-1 py-0.5 text-[11px] text-text-muted hover:text-text-primary transition-colors"
                     >
                       <Paintbrush size={11} /> Retocar
@@ -753,6 +753,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
             conversationId={activeConversation.id}
             messageId={message.id}
             image={retouching}
+            images={sceneImages}
             characters={groupCharacters ?? []}
             onSaved={reloadSceneImages}
             onClose={() => setRetouching(null)}

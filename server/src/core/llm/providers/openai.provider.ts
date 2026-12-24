@@ -145,7 +145,7 @@ export class OpenAIProvider implements LLMProvider {
   // Aplica a todo backend local que aplique la plantilla HF del modelo
   // (lmstudio, custom/llama.cpp, mlx, oobabooga). OpenAI y OpenRouter sí
   // aceptan system en cualquier posición y se dejan intactos.
-  private normalizeMessages(messages: { role: string; content: string }[]): typeof messages {
+  private normalizeMessages(messages: { role: string; content: string; images?: string[] }[]): typeof messages {
     if (!['lmstudio', 'custom', 'mlx', 'oobabooga'].includes(this.type)) return messages;
     return normalizeStrictTemplateMessages(messages);
   }
@@ -187,7 +187,12 @@ export class OpenAIProvider implements LLMProvider {
         : family.default;
     return {
       model: request.model ?? '',
-      messages: this.normalizeMessages(request.messages),
+      messages: this.normalizeMessages(request.messages).map(({ role, content, images }) => ({
+        role,
+        content: images?.length
+          ? [{ type: 'text', text: content }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))]
+          : content,
+      })),
       stream,
       ...(stream ? { stream_options: { include_usage: true } } : {}),
       // DeepSeek thinking y OpenAI reasoning no admiten los mismos controles

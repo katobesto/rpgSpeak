@@ -18,10 +18,10 @@
 // y adjunta los systems tardíos al siguiente mensaje de usuario EN SU
 // POSICIÓN — nunca a la cabecera: subir el estado cambiante invalidaría el
 // prefix-cache en cada turno.
-export function normalizeStrictTemplateMessages(
-  messages: { role: string; content: string }[],
-): { role: string; content: string }[] {
-  const result: { role: string; content: string }[] = [];
+interface PlainMessage { role: string; content: string; images?: string[] }
+
+export function normalizeStrictTemplateMessages(messages: PlainMessage[]): PlainMessage[] {
+  const result: PlainMessage[] = [];
   const pending: string[] = [];
   for (const msg of messages) {
     if (msg.role === 'system') {
@@ -45,8 +45,10 @@ export function normalizeStrictTemplateMessages(
     if (msg.role === 'assistant' && (!previous || previous.role === 'system')) {
       result.push({ role: 'user', content: 'Continúa la conversación.' });
     }
-    if (previous?.role === msg.role) previous.content += `\n\n${content}`;
-    else result.push({ role: msg.role, content });
+    if (previous?.role === msg.role) {
+      previous.content += `\n\n${content}`;
+      if (msg.images?.length) previous.images = [...(previous.images ?? []), ...msg.images];
+    } else result.push({ role: msg.role, content, ...(msg.images?.length ? { images: msg.images } : {}) });
   }
   if (pending.length) {
     const last = result[result.length - 1];

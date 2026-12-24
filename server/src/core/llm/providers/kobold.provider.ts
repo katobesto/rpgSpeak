@@ -13,6 +13,7 @@ export class KoboldProvider implements LLMProvider {
   }
 
   private buildPrompt(messages: GenerateRequest['messages']): string {
+    if (messages.some((m) => m.images?.length)) throw new Error('KoboldCpp: image input is not supported');
     return messages
       .map((m) => {
         if (m.role === 'system') return `### System:\n${m.content}\n`;
