@@ -1,0 +1,6 @@
+{
+  "comfyUrl": "http://127.0.0.1:8188",
+  "comfyDir": "",
+  "comfyStartCmd": "python main.py --preview-method latent2rgb",
+  "apiToken": ""
+}

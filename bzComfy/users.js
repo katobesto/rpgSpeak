@@ -43,16 +43,19 @@ function save(users) {
 function ensureDefaults() {
   const users = load()
   if (users.length === 0) {
+    // Contraseña aleatoria: el servicio puede estar expuesto a internet, así que
+    // nunca se crea un admin con credenciales predecibles.
+    const password = randomBytes(12).toString('base64url')
     users.push({
       id:                 '1',
       username:           'admin',
-      passwordHash:       hashPassword('admin'),
+      passwordHash:       hashPassword(password),
       role:               'admin',
       mustChangePassword: true,
       createdAt:          new Date().toISOString(),
     })
     save(users)
-    console.log('  [auth] Usuario admin creado con contraseña por defecto — cámbiala al entrar')
+    console.log(`  [auth] Usuario "admin" creado con contraseña temporal: ${password} — cámbiala al entrar`)
   }
 }
 

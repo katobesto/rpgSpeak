@@ -442,6 +442,8 @@ async function init() {
 // â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async function loadConfig() {
+  // /api/config es solo para admin; se limpia el apiToken que versiones previas guardaban
+  if (currentUser?.role !== 'admin') { setToken(''); return }
   try {
     const res = await apiFetch('/api/config')
     const data = await res.json()

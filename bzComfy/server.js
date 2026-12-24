@@ -465,15 +465,16 @@ function formatLabel(id) {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
-// Read / update runtime config
-app.get('/api/config', (_req, res) => res.json({
+// Read / update runtime config — solo admin con sesión: expone el apiToken y permite
+// cambiar el comando que ejecuta /api/launch. El apiToken de rpgSpeak (role 'api') no entra.
+app.get('/api/config', requireAdmin, (_req, res) => res.json({
   comfyUrl:      config.comfyUrl,
   comfyDir:      config.comfyDir,
   comfyStartCmd: config.comfyStartCmd,
   apiToken:      config.apiToken,
 }))
 
-app.put('/api/config', async (req, res) => {
+app.put('/api/config', requireAdmin, async (req, res) => {
   const { comfyUrl, comfyDir, comfyStartCmd, apiToken } = req.body
   if (typeof comfyUrl      === 'string' && comfyUrl.trim())      config.comfyUrl      = comfyUrl.trim().replace(/\/$/, '')
   if (typeof comfyDir      === 'string')                          config.comfyDir      = comfyDir.trim()
@@ -500,7 +501,7 @@ function expandCmd(cmd, dir) {
 
 // Auto-detect ComfyUI Desktop installation on this machine.
 // Returns a portable command template — only ${comfyDir} changes between machines.
-app.get('/api/detect', async (req, res) => {
+app.get('/api/detect', requireAdmin, async (req, res) => {
   const home     = process.env.HOME || process.env.USERPROFILE || ''
   const appData  = process.env.APPDATA       || path.join(home, 'AppData', 'Roaming')
   const localApp = process.env.LOCALAPPDATA  || path.join(home, 'AppData', 'Local')
@@ -590,7 +591,7 @@ app.get('/api/detect', async (req, res) => {
 })
 
 // Launch ComfyUI as a detached background process
-app.post('/api/launch', async (req, res) => {
+app.post('/api/launch', requireAdmin, async (req, res) => {
   if (!config.comfyDir)      return res.status(400).json({ error: 'Configura el directorio de ComfyUI primero.' })
   if (!config.comfyStartCmd) return res.status(400).json({ error: 'Configura el comando de inicio primero.' })
 
