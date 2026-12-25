@@ -2,6 +2,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { TtsVoice } from '@rpgspeak/shared';
+import { listQwenVoices, synthesizeQwen, QwenTtsError, QWEN_VOICE_PREFIX } from './qwen.client.js';
 
 // ─── Catálogo de voces ────────────────────────────────────────────────────────
 //
@@ -239,9 +240,9 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ online: true, modelLoaded: true, modelLoading: false, device: 'cloud' });
   });
 
-  // GET /api/tts/voices — catálogo dinámico de voces en español disponibles
+  // GET /api/tts/voices — voces locales (Qwen, si está arrancado) + catálogo dinámico de Edge
   app.get('/voices', async (_req, reply) => {
-    const entries = await getVoiceCatalog(app);
+    const [local, entries] = await Promise.all([listQwenVoices(), getVoiceCatalog(app)]);
     const voices: (TtsVoice & { available: boolean })[] = entries.map((v) => ({
       id: v.id,
       name: v.name,
@@ -252,7 +253,7 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
       locale: v.locale,
       shortName: v.shortName,
     }));
-    return reply.send({ success: true, data: voices });
+    return reply.send({ success: true, data: [...local, ...voices] });
   });
 
   // POST /api/tts/synthesize
@@ -268,7 +269,27 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
       return reply.status(400).send({ success: false, error: parsed.error.message });
     }
 
-    const { text, voiceId, speed } = parsed.data;
+    const { text, voiceId, speed, temperature } = parsed.data;
+
+    if (voiceId.startsWith(QWEN_VOICE_PREFIX)) {
+      const clean = cleanText(text);
+      if (!clean) {
+        return reply.status(400).send({ success: false, error: 'El texto está vacío después de limpiar' });
+      }
+      // Si el cliente se va (stop, cambio de mensaje), se cancela también la GPU.
+      const abort = new AbortController();
+      reply.raw.on('close', () => { if (!reply.raw.writableFinished) abort.abort(); });
+      try {
+        const audio = await synthesizeQwen({ text: clean, voiceId, speed, temperature }, abort.signal);
+        return reply.header('Content-Type', 'audio/mpeg').header('Cache-Control', 'no-store').send(audio);
+      } catch (err) {
+        if (abort.signal.aborted) return reply;
+        const msg = err instanceof Error ? err.message : String(err);
+        app.log.error('[tts] qwen: %s', msg);
+        return reply.status(err instanceof QwenTtsError ? err.statusCode : 500).send({ success: false, error: msg });
+      }
+    }
+
     const entries = await getVoiceCatalog(app);
     const voice = entries.find((v) => v.id === voiceId);
     if (!voice) {

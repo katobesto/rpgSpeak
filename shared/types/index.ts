@@ -681,7 +681,7 @@ export interface TtsTextReplacement {
 export interface TtsSettings {
   /** Enable the TTS feature across the app */
   enabled: boolean;
-  /** ID of the default voice from the catalog (e.g. "edge_elvira") */
+  /** ID of the default voice from the catalog (e.g. "edge_elvira", "qwen_mujer") */
   defaultVoiceId: string | null;
   /** Playback speed multiplier — 0.5 (slow) to 2.0 (fast) */
   speed: number;

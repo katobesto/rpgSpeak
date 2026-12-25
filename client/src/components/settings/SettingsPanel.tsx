@@ -1292,6 +1292,12 @@ function VoiceSection({
             <Wifi size={11} />
             Microsoft Edge TTS — voces neurales en la nube, sin configuración adicional
           </div>
+          {voices.some((v) => v.type === 'local') && (
+            <div className="flex items-center gap-2 text-xs px-2.5 py-1.5 rounded-lg border border-green-500/30 bg-green-500/8 text-green-400">
+              <Volume2 size={11} />
+              Qwen TTS — voces locales en este equipo, sin conexión a internet
+            </div>
+          )}
         </div>
       </Section>
 

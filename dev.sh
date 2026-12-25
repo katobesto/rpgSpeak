@@ -6,9 +6,11 @@
 
 SERVER_PORT=3000
 CLIENT_PORT=5173
+QWEN_PORT=8021
 
 # ── PIDs de los hijos (se rellenan al arrancar cada servicio) ─────────────────
 _PIDS=()
+QWEN_PID=""   # opcional: si muere, el resto sigue funcionando
 _CLEANED=0
 
 # ── Función de limpieza — se ejecuta en CUALQUIER salida ─────────────────────
@@ -22,6 +24,7 @@ cleanup() {
   for pid in "${_PIDS[@]}"; do
     kill "$pid" 2>/dev/null
   done
+  [ -n "$QWEN_PID" ] && kill "$QWEN_PID" 2>/dev/null
 
   local deadline=$(( $(date +%s) + 3 ))
   for pid in "${_PIDS[@]}"; do
@@ -132,6 +135,18 @@ CLIENT_PID=$!
 _PIDS+=($CLIENT_PID)
 echo "    Client PID: $CLIENT_PID"
 echo ""
+
+# ── Qwen TTS local (opcional; se instala con qwen-tts/instalar.sh) ────────────
+if [ "$(uname -sm)" = "Darwin arm64" ] && [ -x qwen-tts/venv/bin/python ]; then
+  if lsof -ti :$QWEN_PORT -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "    Qwen TTS: ya hay un servicio en el puerto $QWEN_PORT, se reutiliza"
+  else
+    qwen-tts/venv/bin/python qwen-tts/server.py --port $QWEN_PORT &
+    QWEN_PID=$!
+    echo "    Qwen TTS PID: $QWEN_PID (puerto $QWEN_PORT)"
+  fi
+  echo ""
+fi
 
 # ── Esperar a que CUALQUIER hijo muera, luego parar todo ─────────────────────
 wait_any() {

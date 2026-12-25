@@ -1,0 +1,5 @@
+venv/
+muestras/
+__pycache__/
+# Voces propias o con derechos sin revisar: no se suben
+referencias/locales/

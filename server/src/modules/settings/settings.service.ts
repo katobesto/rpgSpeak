@@ -408,7 +408,7 @@ export class SettingsService {
     const result = { ...DEFAULTS, ...map } as AppSettings;
     // Migrate old Piper voice IDs (es_*) to the default Edge TTS voice
     const tts = result.ttsSettings as TtsSettings;
-    if (tts?.defaultVoiceId && !tts.defaultVoiceId.startsWith('edge_')) {
+    if (tts?.defaultVoiceId && !/^(edge|qwen)_/.test(tts.defaultVoiceId)) {
       tts.defaultVoiceId = TTS_DEFAULTS.defaultVoiceId!;
     }
     return result;

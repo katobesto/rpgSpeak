@@ -69,14 +69,19 @@ function cacheSet(key: string, blob: Blob): void {
 let _audio:     HTMLAudioElement | null = null;
 let _objectUrl: string | null = null;
 let _pausedMsgId: string | null = null; // qué mensaje está pausado (no liberado)
+let _abort:     AbortController | null = null; // síntesis en curso
 
 function releaseAudio() {
+  _abort?.abort();
+  _abort = null;
+
   if (_audio) {
     _audio.onpause   = null;
     _audio.onended   = null;
     _audio.onerror   = null;
     _audio.ontimeupdate = null;
     _audio.onloadedmetadata = null;
+    _audio.ondurationchange = null;
     _audio.pause();
     _audio.src = '';
     _audio = null;
@@ -89,6 +94,42 @@ function releaseAudio() {
   try {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
   } catch {}
+}
+
+// ─── Reproducción progresiva ──────────────────────────────────────────────────
+
+/** iPhone solo ofrece ManagedMediaSource; el resto de navegadores, MediaSource. */
+function mediaSourceClass(): typeof MediaSource | undefined {
+  const w = window as unknown as { ManagedMediaSource?: typeof MediaSource; MediaSource?: typeof MediaSource };
+  const cls = w.ManagedMediaSource ?? w.MediaSource;
+  return cls?.isTypeSupported('audio/mpeg') ? cls : undefined;
+}
+
+/** Vuelca el MP3 en `source` según llega y devuelve el audio completo al terminar. */
+async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>): Promise<Blob> {
+  if (source.readyState !== 'open') {
+    await new Promise((r) => source.addEventListener('sourceopen', r, { once: true }));
+  }
+  const buffer = source.addSourceBuffer('audio/mpeg');
+  const parts: BlobPart[] = [];
+  const reader = body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value as unknown as BlobPart & BufferSource;
+      parts.push(chunk);
+      await new Promise<void>((resolve, reject) => {
+        buffer.onupdateend = () => resolve();
+        buffer.onerror = () => reject(new Error('Error al decodificar el audio'));
+        buffer.appendBuffer(chunk);
+      });
+    }
+  } finally {
+    // También si se corta a mitad: así termina de sonar lo recibido y acaba.
+    if (source.readyState === 'open') source.endOfStream();
+  }
+  return new Blob(parts, { type: 'audio/mpeg' });
 }
 
 function msUpdate(audio: HTMLAudioElement) {
@@ -245,9 +286,16 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
 
     const { voiceId, speed, temperature, replacements } = { ...DEFAULT_CONFIG, ...config };
     const cKey = audioCacheKey(messageId, voiceId, speed);
+    const saveToCache = (b: Blob) => {
+      cacheSet(cKey, b);
+      set((s) => ({ cachedKeys: new Set([...s.cachedKeys, cKey]) }));
+    };
+    const abort = new AbortController();
+    _abort = abort;
 
     try {
-      let blob: Blob;
+      let blob: Blob | MediaSource;
+      let body: ReadableStream<Uint8Array> | null = null;
 
       if (_audioCache.has(cKey)) {
         blob = _audioCache.get(cKey)!;
@@ -261,6 +309,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
             speed,
             temperature,
           }),
+          signal: abort.signal,
         });
 
         if (!resp.ok) {
@@ -269,19 +318,28 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
         }
 
         const contentType = resp.headers.get('content-type') ?? 'audio/wav';
-        blob = new Blob([await resp.arrayBuffer()], { type: contentType });
-        cacheSet(cKey, blob);
-        set((s) => ({ cachedKeys: new Set([...s.cachedKeys, cKey]) }));
+        // Las voces locales llegan en streaming: empezar a sonar sin esperar al final.
+        const Source = voiceId.startsWith('qwen_') ? mediaSourceClass() : undefined;
+        if (Source && resp.body) {
+          blob = new Source();
+          body = resp.body;
+        } else {
+          blob = new Blob([await resp.arrayBuffer()], { type: contentType });
+          saveToCache(blob);
+        }
       }
 
       const url   = URL.createObjectURL(blob);
-      const audio = new Audio(url);
+      const audio = new Audio();
+      if (body) audio.disableRemotePlayback = true; // requisito de ManagedMediaSource
+      audio.src   = url;
       _audio      = audio;
       _objectUrl  = url;
 
       // ── Eventos del elemento de audio ──────────────────────────────────
-      audio.onloadedmetadata = () => {
-        set({ duration: audio.duration });
+      // En streaming la duración es infinita hasta que llega el último trozo.
+      audio.onloadedmetadata = audio.ondurationchange = () => {
+        set({ duration: isFinite(audio.duration) ? audio.duration : 0 });
         msUpdate(audio);
       };
 
@@ -353,10 +411,19 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
         });
       }
 
+      if (body) {
+        pumpAudio(blob as MediaSource, body).then(saveToCache).catch((err) => {
+          if (abort.signal.aborted) return;
+          console.error('[TTS] stream', err);
+          set({ lastError: 'El audio se ha cortado antes de terminar' });
+        });
+      }
+
       set({ loadingId: null, playingId: messageId });
       await audio.play();
 
     } catch (err) {
+      if (abort.signal.aborted) return; // parado a propósito: el estado ya es de otro
       releaseAudio();
       const msg = err instanceof Error ? err.message : String(err);
       console.error('[TTS]', msg);
