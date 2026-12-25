@@ -385,6 +385,13 @@ El prompt debe:
 DESCRIPCIÓN: {{prompt}}`,
 };
 
+/**
+ * Claves que no salen por getAll() ni entran por setMany(): /api/settings lo lee
+ * y lo escribe cualquier usuario con sesión, y estas son solo de administradores.
+ */
+const QWEN_TTS_KEY = 'qwenTtsConnection';
+const PRIVATE_KEYS = new Set([QWEN_TTS_KEY]);
+
 export class SettingsService {
   private get db() {
     return getDb();
@@ -399,6 +406,7 @@ export class SettingsService {
     const rows = this.db.select().from(settings).all();
     const map: Record<string, unknown> = {};
     for (const row of rows) {
+      if (PRIVATE_KEYS.has(row.key)) continue;
       try {
         map[row.key] = resolveConversationPrompt(row.key, JSON.parse(row.value));
       } catch {
@@ -437,9 +445,19 @@ export class SettingsService {
 
   setMany(updates: Partial<AppSettings>): AppSettings {
     for (const [key, value] of Object.entries(updates)) {
+      if (PRIVATE_KEYS.has(key)) continue;
       this.set(key, value);
     }
     return this.getAll();
+  }
+
+  getQwenTts(): { url: string; token: string } {
+    const row = this.db.select().from(settings).where(eq(settings.key, QWEN_TTS_KEY)).get();
+    return { url: '', token: '', ...(row ? (JSON.parse(row.value) as { url?: string; token?: string }) : {}) };
+  }
+
+  setQwenTts(value: { url: string; token: string }): void {
+    this.set(QWEN_TTS_KEY, value);
   }
 
   reset(): AppSettings {

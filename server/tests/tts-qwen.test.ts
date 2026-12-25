@@ -10,11 +10,22 @@ import { settingsRoutes } from '../src/modules/settings/settings.routes.js';
 
 /** Servicio Qwen falso: la voz `qwen_infinita` no termina nunca, para probar la cancelación. */
 async function setup() {
-  const seen: { body?: Record<string, unknown>; closed: Promise<unknown> } = { closed: Promise.resolve() };
+  const seen: { body?: Record<string, unknown>; auth?: string; closed: Promise<unknown> } = { closed: Promise.resolve() };
   const fake = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
+    if (req.url === '/voices') {
+      const ok = req.headers.authorization === 'Bearer clave-de-prueba';
+      res.writeHead(ok ? 200 : 401, { 'Content-Type': 'application/json' });
+      res.end(ok ? '[{"id":"qwen_mujer","name":"Alma"}]' : '{"detail":"Clave incorrecta"}');
+      return;
+    }
     seen.body = JSON.parse(raw);
+    seen.auth = req.headers.authorization;
+    if (seen.body!.voice_id === 'qwen_sinclave') {
+      res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"detail":"Clave incorrecta"}');
+      return;
+    }
     if (seen.body!.voice_id === 'qwen_nadie') {
       res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"detail":"Voz no encontrada"}');
       return;
@@ -24,16 +35,41 @@ async function setup() {
     else res.end('dos');
   }).listen(0, '127.0.0.1');
   await once(fake, 'listening');
-  process.env.QWEN_TTS_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  process.env.JWT_SECRET = 'solo-para-tests';
+  const url = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  const db = initDb(':memory:');
+  db.run(sql`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`);
   const { ttsRoutes } = await import('../src/modules/tts/tts.routes.js');
   const app = Fastify();
   await app.register(ttsRoutes);
-  return { app, fake, seen };
+  await app.register(settingsRoutes, { prefix: '/settings' });
+  const { signToken } = await import('../src/modules/auth/auth.service.js');
+  const as = (role: 'admin' | 'user') => ({
+    authorization: `Bearer ${signToken({ userId: role, username: role, displayName: role, role })}`,
+  });
+  return { app, fake, seen, url, as };
 }
 
 test('qwen voices are proxied, cancelled with the client and fail clearly when the service is down', async () => {
-  const { app, fake, seen } = await setup();
+  const { app, fake, seen, url, as } = await setup();
   try {
+    const config = (role: 'admin' | 'user', payload?: object) =>
+      app.inject({ method: payload ? 'POST' : 'GET', url: '/qwen-config', headers: as(role), payload });
+
+    // Solo administradores; la clave se guarda pero no vuelve a salir por ningún sitio.
+    assert.equal((await config('user')).statusCode, 403);
+    assert.equal((await config('user', { url: 'https://malo.example' })).statusCode, 403);
+    assert.equal((await config('admin', { url: 'ftp://x' })).statusCode, 400);
+    const bad = (await config('admin', { url: `${url}/`, token: 'mala' })).json().data;
+    assert.deepEqual(bad, { url, hasToken: true, connected: false, voiceCount: 0, error: 'Clave incorrecta' });
+    await config('admin', { url, token: ' clave-de-prueba\n' });
+    const saved = await config('admin', { url }); // sin token: conserva el guardado
+    assert.deepEqual(saved.json().data, { url, hasToken: true, connected: true, voiceCount: 1 });
+    await app.inject({ method: 'PATCH', url: '/settings/', payload: { qwenTtsConnection: { url: 'https://malo.example' } } });
+    assert.equal((await config('admin')).json().data.url, url);
+    const all = (await app.inject({ method: 'GET', url: '/settings/' })).body;
+    assert.ok(!all.includes('clave-de-prueba') && !all.includes('qwenTtsConnection'));
+
     const say = (voiceId: string) => app.inject({ method: 'POST', url: '/synthesize', payload: { text: '**Hola**', voiceId, speed: 1.2 } });
 
     const ok = await say('qwen_mujer');
@@ -41,6 +77,9 @@ test('qwen voices are proxied, cancelled with the client and fail clearly when t
     assert.equal(ok.headers['content-type'], 'audio/mpeg');
     assert.equal(ok.body, 'unodos');
     assert.deepEqual(seen.body, { text: 'Hola', voice_id: 'qwen_mujer', speed: 1.2, temperature: 0.7 });
+
+    assert.equal(seen.auth, 'Bearer clave-de-prueba');
+    assert.equal((await say('qwen_sinclave')).statusCode, 424); // un 401 cerraría la sesión del usuario
 
     const missing = await say('qwen_nadie');
     assert.equal(missing.statusCode, 404);

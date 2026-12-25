@@ -2,7 +2,10 @@ import { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { TtsVoice } from '@rpgspeak/shared';
-import { listQwenVoices, synthesizeQwen, QwenTtsError, QWEN_VOICE_PREFIX } from './qwen.client.js';
+import { requireAdmin } from '../../middleware/auth.js';
+import {
+  getQwenConfig, listQwenVoices, saveQwenConfig, synthesizeQwen, QwenTtsError, QWEN_VOICE_PREFIX,
+} from './qwen.client.js';
 
 // ─── Catálogo de voces ────────────────────────────────────────────────────────
 //
@@ -232,6 +235,17 @@ async function synthesize(edgeVoiceId: string, text: string, speed: number): Pro
   });
 }
 
+const qwenConfigSchema = z.object({
+  // «voz.midominio.com» a secas también vale.
+  url: z.string().trim().max(500)
+    .transform((u) => (u && !/^[a-z]+:\/\//i.test(u) ? `https://${u}` : u).replace(/\/+$/, ''))
+    .refine((u) => {
+      if (!u) return true;
+      try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; }
+    }, 'La URL no es válida'),
+  token: z.string().trim().max(500).regex(/^[\x21-\x7e]*$/, 'La clave contiene caracteres no válidos').optional(),
+});
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
 export const ttsRoutes: FastifyPluginAsync = async (app) => {
@@ -254,6 +268,18 @@ export const ttsRoutes: FastifyPluginAsync = async (app) => {
       shortName: v.shortName,
     }));
     return reply.send({ success: true, data: [...local, ...voices] });
+  });
+
+  // GET/POST /api/tts/qwen-config — conexión con las voces locales (solo admin)
+  app.get('/qwen-config', { preHandler: requireAdmin }, async () => ({ success: true, data: await getQwenConfig() }));
+
+  app.post('/qwen-config', { preHandler: requireAdmin }, async (req, reply) => {
+    const parsed = qwenConfigSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ success: false, message: parsed.error.issues.map((i) => i.message).join('; ') });
+    }
+    saveQwenConfig(parsed.data);
+    return { success: true, data: await getQwenConfig() };
   });
 
   // POST /api/tts/synthesize

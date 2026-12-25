@@ -693,6 +693,16 @@ export interface TtsSettings {
   replacements: TtsTextReplacement[];
 }
 
+/** Conexión con el servicio de voces locales, tal y como la ve un administrador. */
+export interface QwenTtsConfig {
+  url: string;
+  /** Si hay clave guardada; la clave en sí nunca sale del servidor. */
+  hasToken: boolean;
+  connected: boolean;
+  voiceCount: number;
+  error?: string;
+}
+
 export interface TtsVoice {
   id: string;
   name: string;

@@ -1,5 +1,5 @@
 import { api, getAuthHeader } from './client.ts';
-import type { TtsVoice } from '@rpgspeak/shared';
+import type { QwenTtsConfig, TtsVoice } from '@rpgspeak/shared';
 
 export interface TtsStatus {
   online: boolean;
@@ -14,6 +14,10 @@ export const ttsApi = {
 
   /** List voices from the Python service (includes availability). Falls back to []. */
   voices: () => api.get<TtsVoice[]>('/tts/voices'),
+
+  /** Conexión con las voces locales (solo administradores). */
+  qwenConfig: () => api.get<QwenTtsConfig>('/tts/qwen-config'),
+  saveQwenConfig: (body: { url: string; token?: string }) => api.post<QwenTtsConfig>('/tts/qwen-config', body),
 
   /** Download a voice reference WAV via the Python service. */
   downloadVoice: (voiceId: string) =>

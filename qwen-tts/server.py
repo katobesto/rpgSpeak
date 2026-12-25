@@ -12,6 +12,7 @@ no se suben al repo, referencias/locales/voces.json. Se releen en cada petición
 """
 import argparse
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -24,7 +25,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -177,7 +178,34 @@ async def ciclo(_app):
     vigilante.cancel()
 
 
-app = FastAPI(title="rpgSpeak Qwen TTS", lifespan=ciclo)
+def clave() -> str:
+    fichero = AQUI / "clave.txt"
+    return os.environ.get("QWEN_TTS_TOKEN") or (fichero.read_text().strip() if fichero.exists() else "")
+
+
+async def autorizar(req: Request):
+    """Lo que llega por un túnel exige clave; lo de este equipo, no.
+
+    cloudflared corre en local, así que la IP no distingue una cosa de la otra:
+    se mira el Host y las cabeceras que añade el proxy. Sin clave configurada,
+    el acceso desde fuera queda cerrado.
+    """
+    remoto = req.url.hostname not in ("localhost", "127.0.0.1") or any(
+        c in req.headers for c in ("cf-ray", "cf-connecting-ip", "x-forwarded-for")
+    )
+    if not remoto or req.url.path == "/health":
+        return
+    esperada = clave()
+    if not esperada:
+        raise HTTPException(403, "Acceso remoto cerrado: falta qwen-tts/clave.txt en el Mac")
+    if not hmac.compare_digest(req.headers.get("authorization", "").encode(), f"Bearer {esperada}".encode()):
+        raise HTTPException(401, "Clave de Qwen TTS incorrecta")
+
+
+app = FastAPI(
+    title="rpgSpeak Qwen TTS", lifespan=ciclo, dependencies=[Depends(autorizar)],
+    docs_url=None, redoc_url=None, openapi_url=None,
+)
 
 
 class Peticion(BaseModel):

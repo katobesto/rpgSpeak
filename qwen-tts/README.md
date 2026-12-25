@@ -22,11 +22,20 @@ Si no está instalado o arrancado, sus voces no aparecen y rpgSpeak sigue con Ed
 No hace falta reiniciar. `referencias/locales/` está en `.gitignore`; lo que va en `referencias/` se publica con el repo
 (ver `referencias/LICENCIAS.md`).
 
+## Usarlo desde un VPS
+
+1. En el Mac, crea la clave: `openssl rand -hex 32 > qwen-tts/clave.txt` (ignorada por git).
+2. Apunta un hostname del túnel a `http://localhost:8021`.
+3. En rpgSpeak, como administrador: Ajustes → Voz / TTS → Voces locales. Pon la URL del túnel y la clave, y pulsa «Guardar y probar».
+4. Arranca el servicio con `qwen-tts/arrancar.sh` (evita que el Mac se duerma mientras está abierto).
+
+Desde fuera se exige la clave; desde el propio Mac, no. Si el Mac está apagado, rpgSpeak sigue con Edge.
+
 ## Variables
 
 | Variable | Por defecto | |
 |---|---|---|
-| `QWEN_TTS_URL` | `http://127.0.0.1:8021` | dónde lo busca el servidor de rpgSpeak |
+| `QWEN_TTS_URL` | `http://127.0.0.1:8021` | dónde lo busca rpgSpeak si no se ha configurado en Ajustes |
 | `QWEN_TTS_IDLE_MINUTES` | `10` | minutos sin uso antes de liberar la memoria (~6 GB) |
 | `QWEN_TTS_MODEL` | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16` | modelo |
 
