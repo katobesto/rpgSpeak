@@ -1,2 +1,0 @@
-mlx-audio[server,stt]==0.6.13
-soundfile

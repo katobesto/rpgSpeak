@@ -4,7 +4,7 @@ import { SettingsService } from '../settings/settings.service.js';
 
 // ─── Voces locales (Qwen TTS) ─────────────────────────────────────────────────
 //
-// Servicio opcional (qwen-tts/server.py, solo Mac con Apple Silicon), en este
+// Servicio opcional (proyecto qwen-voice, solo Mac con Apple Silicon), en este
 // equipo o al otro lado de un túnel. La URL y la clave se configuran en
 // Ajustes → Voz / TTS. Si no responde, sus voces no aparecen y Edge sigue igual.
 

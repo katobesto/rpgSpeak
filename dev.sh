@@ -136,12 +136,13 @@ _PIDS+=($CLIENT_PID)
 echo "    Client PID: $CLIENT_PID"
 echo ""
 
-# ── Qwen TTS local (opcional; se instala con qwen-tts/instalar.sh) ────────────
-if [ "$(uname -sm)" = "Darwin arm64" ] && [ -x qwen-tts/venv/bin/python ]; then
+# ── Voces locales (opcional; proyecto aparte: qwen-voice) ─────────────────────
+QWEN_VOICE_DIR="${QWEN_VOICE_DIR:-../qwen-voice}"
+if [ "$(uname -sm)" = "Darwin arm64" ] && [ -x "$QWEN_VOICE_DIR/venv/bin/python" ]; then
   if lsof -ti :$QWEN_PORT -sTCP:LISTEN >/dev/null 2>&1; then
     echo "    Qwen TTS: ya hay un servicio en el puerto $QWEN_PORT, se reutiliza"
   else
-    qwen-tts/venv/bin/python qwen-tts/server.py --port $QWEN_PORT &
+    (cd "$QWEN_VOICE_DIR" && exec venv/bin/python -m qwen_voice servir --port $QWEN_PORT) &
     QWEN_PID=$!
     echo "    Qwen TTS PID: $QWEN_PID (puerto $QWEN_PORT)"
   fi

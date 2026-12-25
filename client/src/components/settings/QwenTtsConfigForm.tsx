@@ -44,7 +44,7 @@ export function QwenTtsConfigForm() {
         value={token}
         onChange={(e) => setToken(e.target.value)}
         placeholder={config?.hasToken ? '•••••••• (guardada)' : 'Sin clave'}
-        hint="El contenido de qwen-tts/clave.txt en el Mac. Solo hace falta a través de un túnel."
+        hint="Un token creado en la web de Qwen Voice. Solo hace falta a través de un túnel."
       />
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={busy}>Guardar y probar</Button>
