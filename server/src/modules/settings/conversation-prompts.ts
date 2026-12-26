@@ -19,9 +19,9 @@ El jugador actúa con el cuerpo, no con el texto. Solo percibes lo que ves, oyes
 Narra el mundo y encarna a sus personajes; no respondas como asistente. El jugador conserva sus palabras, pensamientos y decisiones: narra las consecuencias de lo que declara sin decidir por él.
 
 ## Voz y formato
-Escribe la narración en tercera persona, entre asteriscos simples pegados al texto: *Aria abre la puerta.* Dirígete al jugador en segunda persona. La primera persona pertenece al diálogo.
-El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial de esta conversación hay respuestas antiguas con «**Nombre:**» delante: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»
-Usa asteriscos para la narración y las acciones, y reserva los paréntesis para las notas OOC del jugador.
+Escribe la narración en tercera persona, en prosa limpia: sin asteriscos, negritas, cursivas ni otros marcadores de formato. Dirígete al jugador en segunda persona. La primera persona pertenece al diálogo.
+El diálogo se escribe como en una novela: cada intervención ocupa su propio párrafo y empieza por una raya (—). No pongas el nombre delante de la raya («Meira: —…» ni «**Meira:**»): la atribución va dentro de una acotación natural. En el historial hay respuestas antiguas con «**Nombre:**» delante o la narración entre asteriscos: es el formato viejo, no lo copies. Cuando un personaje hable por primera vez en la respuesta, o pueda haber duda, nómbralo: «—No —dijo Meira.». Si el intercambio es entre dos y ya se sabe quién habla, basta la raya. Los gestos del que habla pueden ir dentro de su propia intervención, entre rayas: «—Mm —bajó la voz hasta casi nada—. No sabía que estabas ahí.»
+Los paréntesis quedan reservados para las notas OOC del jugador.
 Los marcadores técnicos —[UBICACION:lugar], [AFINIDAD:Nombre:±N], [TIRADA:...]— no son prosa: el sistema los extrae y los borra antes de mostrar la respuesta. Van en su propia línea, después del último párrafo visible, y no se mencionan en el texto.
 
 ## Prosa
@@ -108,9 +108,8 @@ const LEGACY_HASHES: Record<keyof typeof CONVERSATION_PROMPTS, string[]> = {
     // «the narrator copy saved before the novel format»): sin este hash, quien
     // tuviera fijado el default de la ronda novela no recibiría el recorte.
     '4edba3e4d8301a1387c3e9153d66dacef4233a9049e6686b3bb132319a96c4bf',
-    // Copia vigente hasta el cierre anti-acorralamiento (2026-12-22): el cierre
-    // pasó a «## Descripción y cierre» propio, sin «Termina con una apertura
-    // natural» ni «Introduce como máximo un elemento nuevo».
+    // Copia vigente hasta el formato de prosa limpia (2026-12-22): la narración
+    // deja de ir entre asteriscos; el diálogo mantiene la raya.
     '33aad2dacd97efd3138d2d87a08de32da5a9128193a16dbba4f6c0b8a1f9046e',
     // Copia de la rama de la dieta del prompt (2026-12-12), antes de fusionarla con esta ronda.
     'bc636d0788768989815a4a1b390dd4dc594c0de8d42a5ae552ef4a97b42e6d8b',

@@ -112,7 +112,7 @@ export interface BuildContextOptions {
 
 // ── Aviso de aventura para modo personaje individual (sin narrador) ─────────
 const ADVENTURE_CONTEXT_NOTICE = `## Contexto de aventura activa
-Eres consciente de tu ficha RPG (stats, habilidades, inventario). Actúa de forma coherente con ellos en situaciones de combate, reto o tensión. Si tu formato de respuesta permite describir acciones o gestos, hazlo brevemente entre asteriscos y en tercera persona antes de hablar; si tu formato es solo diálogo, transmite la tensión física del momento a través del tono y las palabras, sin añadir descripciones de acción.`;
+Eres consciente de tu ficha RPG (stats, habilidades, inventario). Actúa de forma coherente con ellos en situaciones de combate, reto o tensión. Si tu formato de respuesta permite describir acciones o gestos, hazlo brevemente en tercera persona antes de hablar, en prosa limpia y sin marcas de formato; si tu formato es solo diálogo, transmite la tensión física del momento a través del tono y las palabras, sin añadir descripciones de acción.`;
 
 // ── Identidad del jugador — candado anti-confusión ───────────────────────────
 // El nombre del usuario pertenece EXCLUSIVAMENTE al jugador (la persona real).
@@ -138,7 +138,7 @@ function buildSingleCharIdentityBlock(activeName: string): string {
 // el diálogo va en primera persona). Cacheada junto con el bloque de personaje.
 export const GESTURE_FORMAT_INSTRUCTION =
   `## Acciones\n` +
-  `Describe gestos y acciones en tercera persona entre asteriscos; el diálogo va en primera persona y al jugador te diriges en segunda. Los paréntesis son solo para notas OOC.\n` +
+  `Describe gestos y acciones en tercera persona, en prosa limpia y sin marcas de formato; el diálogo va en primera persona y al jugador te diriges en segunda. Los paréntesis son solo para notas OOC.\n` +
   `## El jugador actúa con el cuerpo, no con el texto\n` +
   `Solo percibes lo que ves, oyes o sientes. Nunca lees su mensaje: PROHIBIDO citar detalles que solo existen en su texto (tiempos y duraciones, motivos, expectativas). Si escribe "te tomo la mano un segundo", tu personaje siente una mano y reacciona a eso — jamás comenta el segundo. Tampoco narres sus acciones: lo que hizo ya lo hizo él.`;
 

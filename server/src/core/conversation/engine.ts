@@ -585,11 +585,11 @@ function buildVoiceCorrectionDirective(snippet: string, narratorMode: boolean): 
   const rules = narratorMode
     ? `En esta respuesta, TODA la narración va en TERCERA persona con el nombre del personaje como sujeto. ` +
       `La primera persona SOLO puede aparecer dentro del diálogo (la línea que empieza por raya, —).\n` +
-      `✗ INCORRECTO: *Me quedo mirándote fijamente y me aparto un mechón de pelo.*\n` +
-      `✓ CORRECTO: *Lala se queda mirándote fijamente y se aparta un mechón de pelo.*`
-    : `Tus gestos y acciones entre asteriscos van SIEMPRE en tercera persona; la primera persona solo en el diálogo hablado.\n` +
-      `✗ INCORRECTO: *me acaricio el pelo y sonrío*\n` +
-      `✓ CORRECTO: *se acaricia el pelo y sonríe*`;
+      `✗ INCORRECTO: Me quedo mirándote fijamente y me aparto un mechón de pelo.\n` +
+      `✓ CORRECTO: Lala se queda mirándote fijamente y se aparta un mechón de pelo.`
+    : `Tus gestos y acciones van SIEMPRE en tercera persona; la primera persona solo en el diálogo hablado.\n` +
+      `✗ INCORRECTO: me acaricio el pelo y sonrío\n` +
+      `✓ CORRECTO: se acaricia el pelo y sonríe`;
 
   return (
     `[CORRECCIÓN DE VOZ NARRATIVA — SOLO PARA ESTE TURNO]\n` +
