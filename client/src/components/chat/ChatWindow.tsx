@@ -62,7 +62,7 @@ export function ChatWindow() {
   const {
     activeConversation, setMessages, messages, setActiveConversation,
     addMessage, updateCurrentLocation, sendMessage,
-    pendingAutoStart, setPendingAutoStart, isStreaming,
+    pendingAutoStart, setPendingAutoStart, isStreaming, narratorMode,
   } = useChatStore();
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const user = useAuthStore((s) => s.user);
@@ -410,6 +410,14 @@ export function ChatWindow() {
   }
 
   const activeChar = characters.find((c) => c.id === activeCharacterId);
+  const adventureMode = activeConversation.stories.some(
+    (link) => allStories.find((s) => s.id === link.storyId)?.adventureMode,
+  );
+  // Elegir una acción equivale a escribirla en el recuadro y enviarla.
+  const chooseAction = (action: string) => void sendMessage({
+    message: action,
+    characterId: narratorMode ? undefined : (activeChar ?? characters[0])?.id,
+  });
   const background = activeConversation.metadata?.background as ConversationBackground | undefined;
 
   return (
@@ -628,6 +636,7 @@ export function ChatWindow() {
             messages={visibleMessages}
             characters={characters}
             highlightedMessageId={highlightedMessageId}
+            onChooseAction={adventureMode && deathLoop?.status !== 'dead' ? chooseAction : undefined}
           />
         </div>
       </div>
@@ -779,9 +788,7 @@ export function ChatWindow() {
           conversationId={convId!}
           sheet={(activeConversation.metadata?.playerSheet as PlayerSheet | undefined) ?? null}
           diceDifficulty={activeConversation.metadata?.diceDifficulty as DiceDifficulty | undefined}
-          adventureMode={activeConversation.stories.some(
-            (link) => allStories.find((s) => s.id === link.storyId)?.adventureMode,
-          )}
+          adventureMode={adventureMode}
           onClose={() => setPlayerSheetModalOpen(false)}
         />
       )}

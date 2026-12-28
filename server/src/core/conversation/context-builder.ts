@@ -2,6 +2,7 @@ import type { ChatMessage, Character, Story, Message, MemoryEntry, ContextItem, 
 import { DEFAULT_AFFINITY_DIFFICULTY, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/shared';
 import { MemoryRepository } from '../memory/memory.repository.js';
 import { diceRollInstruction, buildResolvedDiceBlock } from './dice.js';
+import { ACTION_CHOICES_BLOCK, ACTION_CHOICES_REMINDER } from './action-choices.js';
 import { ContextRepository, type ContextItemWithEmbedding } from '../../modules/context/context.repository.js';
 import { ProviderRepository } from '../../modules/providers/provider.repository.js';
 import { createProvider } from '../llm/provider.factory.js';
@@ -1832,6 +1833,13 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     footerCount++;
   }
 
+  // 9d-nonies. Acciones sugeridas — solo en modo aventura. La sintaxis completa va
+  // aquí y el ancla (9g) la recuerda en una línea, junto a la generación.
+  if (needsSplit && adventureMode) {
+    history.push({ role: 'system', content: ACTION_CHOICES_BLOCK });
+    footerCount++;
+  }
+
   // 9e. Cabecera ambiental — debe ser lo primero que el modelo escriba, así
   // que va en la posición de máxima obediencia (el mismo criterio que el
   // auto-reporte de afinidad). Es dinámica por definición — cambia cada turno
@@ -1920,6 +1928,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       'Responde a ESTA acción. El resto del contexto (hilos, memorias, eventos, historia) es fondo: ' +
       'solo tráelo si afecta directamente a lo que ocurre ahora. No recapitules el pasado.',
     );
+    if (adventureMode) anchorParts.push(ACTION_CHOICES_REMINDER);
     history.push({ role: 'system', content: anchorParts.join('\n') });
     footerCount++;
   }

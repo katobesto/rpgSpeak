@@ -18,6 +18,7 @@ import { RetouchImageModal } from './RetouchImageModal.tsx';
 import { useTtsStore } from '../../stores/tts.store.ts';
 import { useLightboxStore } from '../../stores/lightbox.store.ts';
 import { BG_LABEL_NAMES } from '../../lib/bg-labels.ts';
+import { ActionChoices } from './ActionChoices.tsx';
 import { stripTechnicalTagsForDisplay } from '../../utils/technicalTags.ts';
 
 // Configure marked for safe rendering (marked v12 requires .use() — setOptions is a no-op)
@@ -31,9 +32,11 @@ interface MessageItemProps {
   isStreaming?: boolean;
   /** When true, the message receives a brief highlight flash (search result). */
   highlighted?: boolean;
+  /** Modo RPG: solo llega en el último mensaje; pinta las acciones sugeridas. */
+  onChooseAction?: (action: string) => void;
 }
 
-export function MessageItem({ message, characterName, characterAvatar, groupCharacters, isStreaming, highlighted }: MessageItemProps) {
+export function MessageItem({ message, characterName, characterAvatar, groupCharacters, isStreaming, highlighted, onChooseAction }: MessageItemProps) {
   // El árbitro dedicado de tiradas (ver dice.ts/engine.ts en el servidor) ya
   // resolvió el resultado ANTES de narrar, así que el contenido se genera y
   // persiste con total normalidad por streaming — nada se retiene en el
@@ -151,7 +154,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
   const html = useMemo(() => {
     if (!message.content) return '';
 
-    let content = stripTechnicalTagsForDisplay(message.content);
+    let content = stripTechnicalTagsForDisplay(message.content, isStreaming);
 
     if (isNarrator) {
       // Fix 1: normalize "**Name: **" → "**Name:**"
@@ -276,7 +279,7 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
     );
 
     return clean;
-  }, [message.content, isNarrator, speakerCandidates]);
+  }, [message.content, isStreaming, isNarrator, speakerCandidates]);
 
   const updateMutation = useMutation({
     mutationFn: () => messagesApi.update(message.id, editContent),
@@ -548,6 +551,11 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
         {/* Tirada de dados resuelta por el servidor */}
         {!isUser && !visuallyStreaming && message.metadata?.diceRoll ? (
           <DiceRollBadge diceRoll={message.metadata.diceRoll as import('@rpgspeak/shared').DiceRollResult} />
+        ) : null}
+
+        {/* Acciones sugeridas (modo RPG) — solo bajo el último mensaje */}
+        {onChooseAction && !visuallyStreaming && !editing && message.metadata?.suggestedActions?.length ? (
+          <ActionChoices actions={message.metadata.suggestedActions} onChoose={onChooseAction} />
         ) : null}
 
         {/* Affinity change indicator */}

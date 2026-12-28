@@ -507,6 +507,9 @@ export interface MessageMetadata {
   enrichStep?: { index: number; total: number; label: string };
   /** Tirada [TIRADA:...] resuelta por el servidor para ESTE mensaje, si pidió una. */
   diceRoll?: DiceRollResult;
+  /** Modo RPG: acciones que el modelo propone al jugador tras esta respuesta.
+   *  Se muestran como botones mientras sea el último mensaje. */
+  suggestedActions?: string[];
   /** true = el árbitro dedicado ya resolvió una tirada para este mensaje y el
    *  modal sigue abierto (ver onDicePending) — MessageItem lo oculta mientras
    *  esto sea true, aunque el contenido ya se haya generado y aplicado con

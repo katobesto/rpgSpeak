@@ -407,8 +407,8 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
       onToken: (token) => send({ type: 'token', token }),
       onThinkToken: (token) => send({ type: 'think', token }),
       onDicePending: (diceRoll) => send({ type: 'dice_pending', diceRoll }),
-      onDone: ({ messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll }) => {
-        send({ type: 'done', messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll });
+      onDone: ({ messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions }) => {
+        send({ type: 'done', messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions });
         // OJO: la conexión NO se cierra aquí. El mensaje ya es visible e
         // interactivo para el usuario (el store del cliente marca isStreaming =
         // false al recibir este evento), pero la conexión sigue abierta para

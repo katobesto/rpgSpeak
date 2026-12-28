@@ -24,6 +24,7 @@ import { ThreadRepository } from '../../modules/threads/thread.repository.js';
 import { NoteRepository } from '../../modules/notes/note.repository.js';
 import { stripOocNotes } from './ooc.js';
 import { DICE_ROLL_RE, resolveRollSheet, resolveRollModifier, rollDice, resolveDiceTriggerAsync, type DiceRollResult } from './dice.js';
+import { extractActionChoices } from './action-choices.js';
 import { fixDanglingActionPunctuation } from './narrative-format.js';
 import { recordBgUsage, readBgUsage, diffBgUsage } from './bg-usage.js';
 
@@ -81,7 +82,7 @@ export interface StreamOptions extends GenerateOptions {
    *  el modal siquiera aparezca (el modal llegaría "tarde": el resultado ya
    *  se habría visto construirse por detrás). */
   onDicePending?: (diceRoll: DiceRollResult) => void;
-  onDone: (response: { messageId: string; userMessageId: string; tokens: number; tokenBreakdown: { prompt: number; completion: number; cached: number }; promptMessages: import('@rpgspeak/shared').ChatMessage[]; affinityUpdates: AffinityUpdate[]; fastLlmDebug?: { prompt: string; response: string }; narrator?: boolean; characterId?: string | null; content?: string; locationUpdate?: string | null; thinkContent?: string; deathLoop?: DeathLoopState | null; diceRoll?: DiceRollResult }) => void;
+  onDone: (response: { messageId: string; userMessageId: string; tokens: number; tokenBreakdown: { prompt: number; completion: number; cached: number }; promptMessages: import('@rpgspeak/shared').ChatMessage[]; affinityUpdates: AffinityUpdate[]; fastLlmDebug?: { prompt: string; response: string }; narrator?: boolean; characterId?: string | null; content?: string; locationUpdate?: string | null; thinkContent?: string; deathLoop?: DeathLoopState | null; diceRoll?: DiceRollResult; suggestedActions?: string[] }) => void;
   onError: (error: Error) => void;
   /** Se llama justo ANTES de ejecutar cada paso del enriquecimiento de fondo
    *  (las ráfagas de llamadas al LLM que mantienen el estado del mundo, el
@@ -1238,6 +1239,15 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
 
     const generationTime = Date.now() - startTime;
 
+    // Acciones sugeridas (modo RPG): se separan del texto antes de analizar nada,
+    // así el resto del flujo recibe la misma respuesta que sin ellas.
+    let suggestedActions: string[] = [];
+    if (isAdventureMode) {
+      const extracted = extractActionChoices(accumulated);
+      accumulated = extracted.content;
+      if (!aborted) suggestedActions = extracted.actions;
+    }
+
     let affinityUpdates: AffinityUpdate[] = [];
     let fastLlmDebug: { prompt: string; response: string } | undefined;
     let cleanContent: string;
@@ -1668,6 +1678,12 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     }
     // ─────────────────────────────────────────────────────────────────────────
 
+    // Con una tirada pedida a media narración o el jugador muerto no hay nada que
+    // elegir todavía. La tirada del árbitro sí trae ya el desenlace narrado.
+    if ((diceRoll && !preResolvedDiceRoll) || (deathModeActive && deathMatches.length > 0)) {
+      suggestedActions = [];
+    }
+
     // Always persist whatever content was generated (full or partial)
     msgRepo.update(assistantMsg.id, {
       content: cleanContent,
@@ -1684,6 +1700,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         ...(narratorMode ? { narrator: true } : {}),
         ...(thinkAccumulated ? { thinkContent: thinkAccumulated } : {}),
         ...(diceRoll ? { diceRoll } : {}),
+        ...(suggestedActions.length ? { suggestedActions } : {}),
         ...(affinityUpdates.length ? { affinityUpdates } : {}),
         ...(fastLlmDebug ? { fastLlmDebug } : {}),
         promptMessages: finalMessages,
@@ -1692,7 +1709,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
 
     if (!aborted) {
       convRepo.incrementCounts(conversationId, finalTokens);
-      onDone({ messageId: assistantMsg.id, userMessageId: userMsg.id, tokens: finalTokens, tokenBreakdown, promptMessages: finalMessages, affinityUpdates, fastLlmDebug, narrator: narratorMode, characterId: assistantMsg.characterId ?? null, content: cleanContent, locationUpdate, thinkContent: thinkAccumulated || undefined, deathLoop: deathLoopUpdate, diceRoll });
+      onDone({ messageId: assistantMsg.id, userMessageId: userMsg.id, tokens: finalTokens, tokenBreakdown, promptMessages: finalMessages, affinityUpdates, fastLlmDebug, narrator: narratorMode, characterId: assistantMsg.characterId ?? null, content: cleanContent, locationUpdate, thinkContent: thinkAccumulated || undefined, deathLoop: deathLoopUpdate, diceRoll, suggestedActions });
 
       // ── Enriquecimiento de fondo, secuencial y con progreso visible ─────────
       //

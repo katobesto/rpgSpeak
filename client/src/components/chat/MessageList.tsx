@@ -21,10 +21,12 @@ interface MessageListProps {
   characters: Character[];
   /** When set, that message gets a brief highlight flash. */
   highlightedMessageId?: string | null;
+  /** Modo RPG: envía la acción sugerida elegida. Sin él no se muestran los botones. */
+  onChooseAction?: (action: string) => void;
 }
 
 export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>(
-  function MessageList({ messages, characters, highlightedMessageId }, ref) {
+  function MessageList({ messages, characters, highlightedMessageId, onChooseAction }, ref) {
     const parentRef = useRef<HTMLDivElement>(null);
     const isStreaming = useChatStore((s) => s.isStreaming);
     const streamingMessageId = useChatStore((s) => s.streamingMessageId);
@@ -180,6 +182,9 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
     }
 
     const items = virtualizer.getVirtualItems();
+    // Las acciones solo valen para la última respuesta: en cuanto el jugador escribe
+    // o elige una, desaparecen. Las notas del sistema y los errores no cuentan.
+    const lastTurn = [...messages].reverse().find((m) => m.role !== 'system' && !m.metadata?.isError);
 
     return (
       <div className="relative flex-1 min-h-0">
@@ -211,6 +216,7 @@ export const MessageList = React.forwardRef<MessageListHandle, MessageListProps>
                       groupCharacters={characters}
                       isStreaming={isStreaming && message.id === streamingMessageId}
                       highlighted={message.id === highlightedMessageId}
+                      onChooseAction={!isStreaming && message.id === lastTurn?.id ? onChooseAction : undefined}
                     />
                   </ErrorBoundary>
                 </div>

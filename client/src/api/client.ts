@@ -128,7 +128,7 @@ export interface StreamCallbacks {
    *  si no, el jugador ve el desenlace en el streaming antes de que el modal
    *  siquiera aparezca. */
   onDicePending?: (diceRoll: import('@rpgspeak/shared').DiceRollResult) => void;
-  onDone: (result: { messageId: string; userMessageId: string; tokens: number; tokenBreakdown?: TokenBreakdown; promptMessages?: unknown[]; affinityUpdates?: AffinityUpdate[]; fastLlmDebug?: string; narrator?: boolean; characterId?: string | null; content?: string; locationUpdate?: string | null; thinkContent?: string; deathLoop?: import('@rpgspeak/shared').DeathLoopState | null; diceRoll?: import('@rpgspeak/shared').DiceRollResult }) => void;
+  onDone: (result: { messageId: string; userMessageId: string; tokens: number; tokenBreakdown?: TokenBreakdown; promptMessages?: unknown[]; affinityUpdates?: AffinityUpdate[]; fastLlmDebug?: string; narrator?: boolean; characterId?: string | null; content?: string; locationUpdate?: string | null; thinkContent?: string; deathLoop?: import('@rpgspeak/shared').DeathLoopState | null; diceRoll?: import('@rpgspeak/shared').DiceRollResult; suggestedActions?: string[] }) => void;
   /** El mensaje ya es visible e interactivo (onDone ya se llamó); esto informa
    *  de las llamadas de fondo al LLM que siguen en curso (director de escena,
    *  resúmenes...). Solo llega cuando de verdad hay un paso pendiente. */
@@ -197,6 +197,7 @@ export async function streamGenerate(
               locationUpdate?: string | null;
               deathLoop?: import('@rpgspeak/shared').DeathLoopState | null;
               diceRoll?: import('@rpgspeak/shared').DiceRollResult;
+              suggestedActions?: string[];
               bgTokens?: import('@rpgspeak/shared').BackgroundTokenUsage;
               thinkContent?: string;
               index?: number;
@@ -210,7 +211,7 @@ export async function streamGenerate(
             } else if (event.type === 'think' && event.token) {
               callbacks.onThinkToken?.(event.token);
             } else if (event.type === 'done') {
-              callbacks.onDone({ messageId: event.messageId!, userMessageId: event.userMessageId!, tokens: event.tokens!, tokenBreakdown: event.tokenBreakdown, promptMessages: event.promptMessages, affinityUpdates: event.affinityUpdates, fastLlmDebug: event.fastLlmDebug, narrator: event.narrator, characterId: event.characterId, content: event.content, locationUpdate: event.locationUpdate, thinkContent: event.thinkContent, deathLoop: event.deathLoop, diceRoll: event.diceRoll });
+              callbacks.onDone({ messageId: event.messageId!, userMessageId: event.userMessageId!, tokens: event.tokens!, tokenBreakdown: event.tokenBreakdown, promptMessages: event.promptMessages, affinityUpdates: event.affinityUpdates, fastLlmDebug: event.fastLlmDebug, narrator: event.narrator, characterId: event.characterId, content: event.content, locationUpdate: event.locationUpdate, thinkContent: event.thinkContent, deathLoop: event.deathLoop, diceRoll: event.diceRoll, suggestedActions: event.suggestedActions });
             } else if (event.type === 'enrich_step') {
               callbacks.onEnrichStep?.({ index: event.index!, total: event.total!, label: event.label ?? '' });
             } else if (event.type === 'enrich_done') {

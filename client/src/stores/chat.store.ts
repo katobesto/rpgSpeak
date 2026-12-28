@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Conversation, Message, MessageMetadata, DeathLoopState, DiceRollResult } from '@rpgspeak/shared';
 import { streamGenerate, type AffinityUpdate } from '../api/client.ts';
 import { messagesApi } from '../api/conversations.ts';
+import { stripActionBlock } from '../utils/technicalTags.ts';
 
 /** Mensaje oculto que dispara la narración de apertura al comenzar una historia.
  *  Se filtra de la vista por su contenido (así también queda oculto tras recargar,
@@ -407,7 +408,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             };
           });
         },
-        onDone: ({ messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll }) => {
+        onDone: ({ messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions }) => {
           resolvedMessageId = messageId;
           // ¿Este mensaje ya pasó por el árbitro dedicado (onDicePending)?
           // La clave existe (true O false) en cuanto se marcó, sea cual sea
@@ -456,6 +457,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                       ...(affinityUpdates?.length ? { affinityUpdates } : {}),
                       ...(thinkContent ? { thinkContent } : {}),
                       ...(diceRoll ? { diceRoll } : {}),
+                      ...(suggestedActions?.length ? { suggestedActions } : {}),
                     },
                   }
                 : m
@@ -662,7 +664,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             };
           });
         },
-        onDone: ({ messageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId: doneCharId, content, locationUpdate, thinkContent, deathLoop, diceRoll }) => {
+        onDone: ({ messageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId: doneCharId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions }) => {
           resolvedMessageId = messageId;
           // Ver el comentario extenso en sendMessage: comprobar la marca del
           // propio mensaje, no `pendingDiceRoll` (que ya puede ser null si el
@@ -694,6 +696,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                       ...(affinityUpdates?.length ? { affinityUpdates } : {}),
                       ...(thinkContent ? { thinkContent } : {}),
                       ...(diceRoll ? { diceRoll } : {}),
+                      ...(suggestedActions?.length ? { suggestedActions } : {}),
                     },
                   }
                 : m
@@ -798,7 +801,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         // (removes the blinking cursor and streaming indicator)
         messages: s.messages.map((m) =>
           m.id === streamingMessageId
-            ? { ...m, metadata: { ...(m.metadata ?? {}), isStreaming: false } }
+            ? { ...m, content: stripActionBlock(m.content, true), metadata: { ...(m.metadata ?? {}), isStreaming: false } }
             : m
         ),
       }));
