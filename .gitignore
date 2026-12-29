@@ -52,3 +52,8 @@ bzComfy/users.json
 
 # Restos locales del antiguo servicio de voz (ahora en ~/Projects/qwen-voice): incluye una clave
 qwen-tts/
+
+# ── Scripts de prueba locales (algunos llevan credenciales) ───────────────────
+# Solo se versiona dump-prompts.ts, que usa `npm run dump:prompts -w server`.
+server/scripts/*
+!server/scripts/dump-prompts.ts
