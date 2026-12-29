@@ -852,6 +852,8 @@ export interface AppSettings {
   // low|medium|high); el proveedor los recorta antes de enviarlos.
   reasoningEnabled: boolean;
   reasoningEffort: 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /** Detecta bucles de razonamiento, los corta y repite la petición con un aviso oculto. */
+  reasoningLoopGuardEnabled: boolean;
   // Cloudflare Access — para proteger ComfyUI remoto tras un túnel
   comfyUiCfClientId: string | null;
   comfyUiCfClientSecret: string | null;

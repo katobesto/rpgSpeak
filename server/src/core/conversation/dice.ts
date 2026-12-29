@@ -161,7 +161,7 @@ export function diceRollInstruction(level: number): string | null {
     level >= 3
       ? `Ante la duda, pide la tirada: es preferible tirar de más que resolver a dedo algo que podía fallar. Omitirla es el error por defecto en este nivel, no al revés.`
       : level === 2
-        ? `Las acciones sin riesgo real NO necesitan tirada — pero no te saltes ninguna en la que sí se pueda fallar.`
+        ? `Las acciones sin riesgo real NO necesitan tirada — pero no te saltes ninguna en la que sí se pueda fallar. Si dudas, pídela y no le des más vueltas.`
         : `La mayoría de acciones no necesitan tirada: solo cuando el resultado esté de verdad en juego.`;
 
   // Comprimida en la dieta del prompt (~500 → ~170 tok): se quitan las

@@ -1,4 +1,8 @@
 import type { GenerateRequest, Character, Story, Message, Conversation, MemoryEntry, PartyState, DeathLoopState, WorldState, StoryCalendar, SceneDirectorState, CharacterSceneState, NpcSceneState, RpgStats, DiceDifficulty, AffinityDifficulty } from '@rpgspeak/shared';
+import {
+  MAX_REASONING_ATTEMPTS, REASONING_GUIDE_BLOCK, ReasoningLoopDetector, buildLoopNudge, needsReasoningGuide,
+  type ReasoningLoopKind,
+} from './reasoning-loop.js';
 import { matchCharacterName, effectiveDiceDifficulty, effectiveAffinityDifficulty } from '@rpgspeak/shared';
 import {
   computeClock, formatHeader, normalizeWorldState, parseTimeAdvance, parseSceneTag,
@@ -74,6 +78,9 @@ export interface StreamOptions extends GenerateOptions {
   onToken: (token: string) => void;
   /** Called for each token inside a &lt;think&gt;...&lt;/think&gt; block (reasoning models). */
   onThinkToken?: (token: string) => void;
+  /** El intento en curso se ha descartado por un bucle de razonamiento y empieza
+   *  otro: el cliente debe borrar el razonamiento recibido. `restarts` es 1-based. */
+  onThinkReset?: (info: { restarts: number; kind: ReasoningLoopKind }) => void;
   /** Se llama UNA vez, ANTES de generar, cuando el árbitro dedicado (ver
    *  resolveDiceTriggerAsync) ya resolvió una tirada para este turno. El
    *  cliente debe mostrar el modal de tirada YA, y ocultar/retener el texto
@@ -1064,7 +1071,12 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     }
     // ──────────────────────────────────────────────────────────────────────────
 
-    const injectedDirectives = [voiceDirective, turnDirective].filter((d): d is string => d !== null);
+    const loopGuard = settings.reasoningLoopGuardEnabled;
+    const reasoningGuide = loopGuard && needsReasoningGuide(settings.reasoningEnabled, modelId)
+      ? REASONING_GUIDE_BLOCK
+      : null;
+
+    const injectedDirectives = [reasoningGuide, voiceDirective, turnDirective].filter((d): d is string => d !== null);
     if (injectedDirectives.length > 0) {
       // Insert as system messages immediately BEFORE the last user message.
       // This is the most salient position — the LLM sees them right before responding.
@@ -1158,6 +1170,14 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     // LM Studio, OpenAI-compatible) without each having to implement the filter.
     let inThink = false;
     let thinkBoundary = '';
+    let loopDetector = new ReasoningLoopDetector();
+    let loopKind: ReasoningLoopKind | null = null;
+
+    const emitThink = (text: string): void => {
+      thinkAccumulated += text;
+      opts.onThinkToken?.(text);
+      if (loopGuard) loopKind ??= loopDetector.push(text);
+    };
 
     const routeToken = (raw: string): void => {
       thinkBoundary += raw;
@@ -1168,7 +1188,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
           const before = thinkBoundary.slice(0, fullIdx);
           thinkBoundary = thinkBoundary.slice(fullIdx + tag.length);
           if (!inThink && before) { accumulated += before; onToken(before); }
-          if (inThink && before)  { thinkAccumulated += before; opts.onThinkToken?.(before); }
+          if (inThink && before)  emitThink(before);
           inThink = !inThink;
           continue;
         }
@@ -1182,7 +1202,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         }
         const safe = thinkBoundary.slice(0, holdFrom);
         if (safe) {
-          if (inThink) { thinkAccumulated += safe; opts.onThinkToken?.(safe); }
+          if (inThink) emitThink(safe);
           else         { accumulated += safe; onToken(safe); }
         }
         thinkBoundary = thinkBoundary.slice(holdFrom);
@@ -1191,35 +1211,90 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     };
     // ─────────────────────────────────────────────────────────────────────────
 
-    const gen = llm.stream(request);
-    let iterResult = await gen.next();
     let aborted = false;
+    let meta: unknown;
+    let sentMessages = finalMessages;
+    // Intentos descartados por bucle. Se guardan en la metadata del mensaje con el
+    // final del razonamiento, para poder ver después qué lo provocó.
+    const reasoningLoops: { kind: ReasoningLoopKind; chars: number; sample: string }[] = [];
 
-    while (!iterResult.done) {
-      // Client disconnected or user clicked Stop → break cleanly
-      if (signal?.aborted) {
-        aborted = true;
-        // Cleanly close the generator so provider timers/readers are released
-        await gen.return({
-          content: accumulated,
-          model: modelId,
-          tokens: { prompt: 0, completion: 0, total: 0 },
-          finishReason: 'stop',
-        });
-        break;
+    for (let attempt = 1; ; attempt++) {
+      if (attempt > 1) {
+        accumulated = '';
+        thinkAccumulated = '';
+        inThink = false;
+        thinkBoundary = '';
+        loopKind = null;
+        loopDetector = new ReasoningLoopDetector();
+        // Aviso oculto al final del prompt: conserva el prefijo cacheado, así que
+        // repetir la petición no obliga a reprocesar toda la conversación.
+        sentMessages = [...finalMessages, { role: 'system', content: buildLoopNudge(attempt) }];
       }
-      routeToken(iterResult.value as string);
-      iterResult = await gen.next();
-    }
 
-    // Flush any partial tag held in the boundary buffer
-    if (thinkBoundary) {
-      if (inThink) { thinkAccumulated += thinkBoundary; opts.onThinkToken?.(thinkBoundary); }
-      else         { accumulated += thinkBoundary; onToken(thinkBoundary); }
+      const gen = llm.stream({
+        ...request,
+        messages: sentMessages,
+        // Último intento: sin razonamiento, para garantizar una respuesta.
+        ...(attempt >= MAX_REASONING_ATTEMPTS ? { reasoning: { enabled: false } } : {}),
+      });
+      // Cierra el generador: el proveedor cancela la conexión y el servidor de
+      // inferencia deja de generar.
+      const closeGen = () => gen.return({
+        content: accumulated,
+        model: modelId,
+        tokens: { prompt: 0, completion: 0, total: 0 },
+        finishReason: 'stop',
+      });
+      let iterResult = await gen.next();
+
+      while (!iterResult.done) {
+        // Client disconnected or user clicked Stop → break cleanly
+        if (signal?.aborted) {
+          aborted = true;
+          await closeGen();
+          break;
+        }
+        routeToken(iterResult.value as string);
+        if (loopKind) {
+          await closeGen();
+          break;
+        }
+        iterResult = await gen.next();
+      }
+      meta = iterResult.value;
+
+      // Flush any partial tag held in the boundary buffer
+      if (thinkBoundary) {
+        if (inThink) emitThink(thinkBoundary);
+        else         { accumulated += thinkBoundary; onToken(thinkBoundary); }
+      }
+
+      if (signal?.aborted) aborted = true;
+      if (aborted || !loopGuard) break;
+      // Con texto visible ya enviado no se repite: se conserva lo escrito.
+      if (accumulated.trim()) break;
+      const kind: ReasoningLoopKind | null = loopKind ?? (thinkAccumulated.trim() ? 'sin-respuesta' : null);
+      if (!kind) break;
+
+      reasoningLoops.push({ kind, chars: thinkAccumulated.length, sample: thinkAccumulated.slice(-600) });
+      console.warn(
+        `[anti-bucle] ${modelId}: razonamiento cortado (${kind}, ${thinkAccumulated.length} caracteres) ` +
+        `en el intento ${attempt}/${MAX_REASONING_ATTEMPTS}`,
+      );
+      if (attempt >= MAX_REASONING_ATTEMPTS) {
+        // El cliente retira ambos mensajes al recibir un error: se borran también
+        // aquí para no dejar una respuesta vacía en el historial.
+        msgRepo.delete(assistantMsg.id);
+        msgRepo.delete(userMsg.id);
+        throw new Error(
+          `El modelo se ha quedado en un bucle de razonamiento ${MAX_REASONING_ATTEMPTS} veces seguidas. ` +
+          `Vuelve a enviar el mensaje o baja el nivel de esfuerzo en Ajustes → Generación.`,
+        );
+      }
+      opts.onThinkReset?.({ restarts: attempt, kind });
     }
 
     if (!aborted) {
-      const meta = iterResult.value;
       if (meta && typeof meta === 'object' && 'tokens' in meta) {
         const t = (meta as { tokens: { prompt: number; completion: number; total: number; cached?: number } }).tokens;
         finalTokens = t.total;
@@ -1699,17 +1774,18 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         ...(aborted ? { aborted: true } : {}),
         ...(narratorMode ? { narrator: true } : {}),
         ...(thinkAccumulated ? { thinkContent: thinkAccumulated } : {}),
+        ...(reasoningLoops.length ? { reasoningLoops } : {}),
         ...(diceRoll ? { diceRoll } : {}),
         ...(suggestedActions.length ? { suggestedActions } : {}),
         ...(affinityUpdates.length ? { affinityUpdates } : {}),
         ...(fastLlmDebug ? { fastLlmDebug } : {}),
-        promptMessages: finalMessages,
+        promptMessages: sentMessages,
       },
     });
 
     if (!aborted) {
       convRepo.incrementCounts(conversationId, finalTokens);
-      onDone({ messageId: assistantMsg.id, userMessageId: userMsg.id, tokens: finalTokens, tokenBreakdown, promptMessages: finalMessages, affinityUpdates, fastLlmDebug, narrator: narratorMode, characterId: assistantMsg.characterId ?? null, content: cleanContent, locationUpdate, thinkContent: thinkAccumulated || undefined, deathLoop: deathLoopUpdate, diceRoll, suggestedActions });
+      onDone({ messageId: assistantMsg.id, userMessageId: userMsg.id, tokens: finalTokens, tokenBreakdown, promptMessages: sentMessages, affinityUpdates, fastLlmDebug, narrator: narratorMode, characterId: assistantMsg.characterId ?? null, content: cleanContent, locationUpdate, thinkContent: thinkAccumulated || undefined, deathLoop: deathLoopUpdate, diceRoll, suggestedActions });
 
       // ── Enriquecimiento de fondo, secuencial y con progreso visible ─────────
       //

@@ -122,6 +122,9 @@ export interface EnrichStep {
 export interface StreamCallbacks {
   onToken: (token: string) => void;
   onThinkToken?: (token: string) => void;
+  /** El servidor cortó un bucle de razonamiento y repite la petición: lo recibido
+   *  hasta ahora se descarta. */
+  onThinkReset?: (restarts: number) => void;
   /** Llega ANTES de que empiecen a fluir tokens, cuando el árbitro dedicado de
    *  tiradas (servidor) ya resolvió el dado para este turno. El store debe
    *  abrir el modal YA y retener el texto que va a llegar por onToken —
@@ -182,7 +185,7 @@ export async function streamGenerate(
           if (!line.startsWith('data: ')) continue;
           try {
             const event = JSON.parse(line.slice(6)) as {
-              type: 'token' | 'think' | 'done' | 'enrich_step' | 'enrich_done' | 'dice_pending' | 'error';
+              type: 'token' | 'think' | 'think_reset' | 'done' | 'enrich_step' | 'enrich_done' | 'dice_pending' | 'error';
               token?: string;
               messageId?: string;
               userMessageId?: string;
@@ -200,6 +203,7 @@ export async function streamGenerate(
               suggestedActions?: string[];
               bgTokens?: import('@rpgspeak/shared').BackgroundTokenUsage;
               thinkContent?: string;
+              restarts?: number;
               index?: number;
               total?: number;
               label?: string;
@@ -210,6 +214,8 @@ export async function streamGenerate(
               callbacks.onToken(event.token);
             } else if (event.type === 'think' && event.token) {
               callbacks.onThinkToken?.(event.token);
+            } else if (event.type === 'think_reset') {
+              callbacks.onThinkReset?.(event.restarts ?? 1);
             } else if (event.type === 'done') {
               callbacks.onDone({ messageId: event.messageId!, userMessageId: event.userMessageId!, tokens: event.tokens!, tokenBreakdown: event.tokenBreakdown, promptMessages: event.promptMessages, affinityUpdates: event.affinityUpdates, fastLlmDebug: event.fastLlmDebug, narrator: event.narrator, characterId: event.characterId, content: event.content, locationUpdate: event.locationUpdate, thinkContent: event.thinkContent, deathLoop: event.deathLoop, diceRoll: event.diceRoll, suggestedActions: event.suggestedActions });
             } else if (event.type === 'enrich_step') {

@@ -406,6 +406,7 @@ export const generateRoutes: FastifyPluginAsync = async (app) => {
       signal: abortController.signal,
       onToken: (token) => send({ type: 'token', token }),
       onThinkToken: (token) => send({ type: 'think', token }),
+      onThinkReset: ({ restarts }) => send({ type: 'think_reset', restarts }),
       onDicePending: (diceRoll) => send({ type: 'dice_pending', diceRoll }),
       onDone: ({ messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions }) => {
         send({ type: 'done', messageId, userMessageId, tokens, tokenBreakdown, promptMessages, affinityUpdates, fastLlmDebug, narrator, characterId, content, locationUpdate, thinkContent, deathLoop, diceRoll, suggestedActions });

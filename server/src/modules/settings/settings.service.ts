@@ -345,6 +345,7 @@ Prosa llana: sujeto, verbo, hecho. Sin adornos sensoriales salvo los que transmi
   // Thinking / razonamiento (esfuerzo recortado por familia de modelo en el proveedor)
   reasoningEnabled: false,
   reasoningEffort: 'high',
+  reasoningLoopGuardEnabled: true,
   // Cloudflare Access — para ComfyUI remoto tras túnel
   comfyUiCfClientId: null,
   comfyUiCfClientSecret: null,

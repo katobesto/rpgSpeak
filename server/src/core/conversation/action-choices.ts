@@ -26,7 +26,7 @@ export const ACTION_CHOICES_BLOCK =
 
 /** Recordatorio de una línea para el ancla, en la posición de máxima atención. */
 export const ACTION_CHOICES_REMINDER =
-  'Al final de todo, cierra con el bloque ```acciones con las 3 acciones posibles del jugador.';
+  'Al final de todo, cierra con el bloque ```acciones con las 3 acciones posibles del jugador (salvo si pides una [TIRADA:...] o el jugador muere).';
 
 // El cierre es opcional: una respuesta cortada por límite de tokens lo pierde.
 const ACTION_BLOCK_RE = /(?:^|\n)[ \t]*```[ \t]*acciones\b[^\n]*(?:\n([\s\S]*?))?(?:\n?[ \t]*```|$)/gi;

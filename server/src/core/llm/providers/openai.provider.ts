@@ -331,70 +331,77 @@ export class OpenAIProvider implements LLMProvider {
     // identically to providers that do embed the tags (e.g. DeepSeek via Ollama).
     let reasoningOpen = false;
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      sseBuffer += decoder.decode(value, { stream: true });
-      const lines = sseBuffer.split('\n');
-      sseBuffer = lines.pop() ?? '';
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop() ?? '';
 
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        const data = line.slice(6).trim();
-        if (data === '[DONE]') continue;
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const data = line.slice(6).trim();
+          if (data === '[DONE]') continue;
 
-        try {
-          const chunk = JSON.parse(data) as {
-            choices: Array<{ delta: { content?: string; reasoning_content?: string }; finish_reason?: string }>;
-            usage?: {
-              prompt_tokens: number;
-              completion_tokens: number;
-              total_tokens: number;
-              prompt_tokens_details?: { cached_tokens?: number };
-              prompt_cache_hit_tokens?: number;
+          try {
+            const chunk = JSON.parse(data) as {
+              choices: Array<{ delta: { content?: string; reasoning_content?: string; reasoning?: string }; finish_reason?: string }>;
+              usage?: {
+                prompt_tokens: number;
+                completion_tokens: number;
+                total_tokens: number;
+                prompt_tokens_details?: { cached_tokens?: number };
+                prompt_cache_hit_tokens?: number;
+              };
             };
-          };
 
-          const delta = chunk.choices?.[0]?.delta;
+            const delta = chunk.choices?.[0]?.delta;
 
-          // Reasoning/thinking content (LM Studio, some OpenRouter models)
-          const reasoningToken = delta?.reasoning_content;
-          if (reasoningToken) {
-            if (!reasoningOpen) {
-              reasoningOpen = true;
-              yield '<think>';
+            // Reasoning/thinking content (LM Studio, llama.cpp: reasoning_content;
+            // OpenRouter, vLLM: reasoning)
+            const reasoningToken = delta?.reasoning_content ?? delta?.reasoning;
+            if (reasoningToken) {
+              if (!reasoningOpen) {
+                reasoningOpen = true;
+                yield '<think>';
+              }
+              yield reasoningToken;
             }
-            yield reasoningToken;
-          }
 
-          // Regular content — close any open <think> block first
-          const token = delta?.content;
-          if (token) {
-            if (reasoningOpen) {
-              reasoningOpen = false;
-              yield '</think>';
+            // Regular content — close any open <think> block first
+            const token = delta?.content;
+            if (token) {
+              if (reasoningOpen) {
+                reasoningOpen = false;
+                yield '</think>';
+              }
+              totalContent += token;
+              yield token;
             }
-            totalContent += token;
-            yield token;
-          }
 
-          if (chunk.usage) {
-            const cu = chunk.usage;
-            usage = {
-              prompt: cu.prompt_tokens,
-              completion: cu.completion_tokens,
-              total: cu.total_tokens,
-              cached:
-                cu.prompt_tokens_details?.cached_tokens ??
-                cu.prompt_cache_hit_tokens ??
-                0,
-            };
+            if (chunk.usage) {
+              const cu = chunk.usage;
+              usage = {
+                prompt: cu.prompt_tokens,
+                completion: cu.completion_tokens,
+                total: cu.total_tokens,
+                cached:
+                  cu.prompt_tokens_details?.cached_tokens ??
+                  cu.prompt_cache_hit_tokens ??
+                  0,
+              };
+            }
+          } catch {
+            // skip malformed chunk
           }
-        } catch {
-          // skip malformed chunk
         }
       }
+    } finally {
+      // Si el consumidor corta antes de tiempo (Stop o bucle de razonamiento), cierra
+      // la conexión para que el servidor deje de generar.
+      await reader.cancel().catch(() => {});
     }
 
     // Flush unclosed reasoning block (model stopped mid-think)

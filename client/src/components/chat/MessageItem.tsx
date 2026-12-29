@@ -503,6 +503,11 @@ export function MessageItem({ message, characterName, characterAvatar, groupChar
                   Oculto mientras diceGated: el razonamiento del modelo puede
                   verbalizar el desenlace antes de que el jugador lo vea en el
                   modal. */}
+              {!isUser && isStreaming && !message.content && Boolean(message.metadata?.thinkRestarts) && (
+                <p className="mb-2 text-xs text-text-muted">
+                  El modelo se quedó en un bucle razonando. Reintentando ({(message.metadata!.thinkRestarts as number) + 1} de 3)…
+                </p>
+              )}
               {!isUser && !diceGated && message.metadata?.thinkContent && (
                 <ThinkBlock
                   content={message.metadata.thinkContent as string}

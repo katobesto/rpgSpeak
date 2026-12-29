@@ -375,6 +375,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
             ),
           }));
         },
+        onThinkReset: (restarts) => {
+          set((s) => ({
+            streamingContent: '',
+            messages: s.messages.map((m) =>
+              m.id === placeholderId
+                ? { ...m, content: '', metadata: { ...m.metadata, isThinking: true, thinkContent: '', thinkRestarts: restarts } }
+                : m
+            ),
+          }));
+        },
         onThinkToken: (token) => {
           set((s) => ({
             messages: s.messages.map((m) =>
@@ -639,6 +649,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
             },
             messages: s.messages.map((m) =>
               m.id === placeholderId ? { ...m, metadata: { ...m.metadata, diceGateVisual: true } } : m
+            ),
+          }));
+        },
+        onThinkReset: (restarts) => {
+          set((s) => ({
+            streamingContent: '',
+            messages: s.messages.map((m) =>
+              m.id === placeholderId
+                ? { ...m, content: '', metadata: { ...m.metadata, isThinking: true, thinkContent: '', thinkRestarts: restarts } }
+                : m
             ),
           }));
         },

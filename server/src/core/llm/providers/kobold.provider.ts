@@ -89,25 +89,31 @@ export class KoboldProvider implements LLMProvider {
     let buffer = '';
     let totalContent = '';
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
 
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        try {
-          const chunk = JSON.parse(line.slice(6)) as { token: string };
-          if (chunk.token) {
-            totalContent += chunk.token;
-            yield chunk.token;
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          try {
+            const chunk = JSON.parse(line.slice(6)) as { token: string };
+            if (chunk.token) {
+              totalContent += chunk.token;
+              yield chunk.token;
+            }
+          } catch {
+            // skip
           }
-        } catch {
-          // skip
         }
       }
+    } finally {
+      // Si el consumidor corta antes de tiempo (Stop o bucle de razonamiento), cierra
+      // la conexión para que el servidor deje de generar.
+      await reader.cancel().catch(() => {});
     }
 
     return {

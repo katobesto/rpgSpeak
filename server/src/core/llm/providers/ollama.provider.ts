@@ -6,6 +6,8 @@ import { normalizeStrictTemplateMessages } from '../normalize-messages.js';
 interface OllamaMessage {
   role: string;
   content: string;
+  /** Razonamiento de los modelos que piensan; llega separado del contenido. */
+  thinking?: string;
 }
 
 interface OllamaChatResponse {
@@ -99,6 +101,9 @@ export class OllamaProvider implements LLMProvider {
       model: request.model ?? '',
       messages: toOllamaMessages(request.messages),
       stream: true,
+      // Ollama razona por defecto con los modelos que piensan. Solo se toca cuando
+      // el motor pide apagarlo (último intento tras un bucle de razonamiento).
+      ...(request.reasoning?.enabled === false ? { think: false } : {}),
       options: {
         temperature: request.temperature,
         top_p: request.topP,
@@ -127,39 +132,60 @@ export class OllamaProvider implements LLMProvider {
     const decoder = new TextDecoder();
     let finalResponse: GenerateResponse | null = null;
     let buffer = '';
+    // Igual que en openai.provider: se envuelve en <think> para que el motor lo separe.
+    let reasoningOpen = false;
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
 
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        try {
-          const chunk = JSON.parse(line) as OllamaChatResponse;
-          if (chunk.message?.content) {
-            yield chunk.message.content;
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const chunk = JSON.parse(line) as OllamaChatResponse;
+            if (chunk.message?.thinking) {
+              if (!reasoningOpen) {
+                reasoningOpen = true;
+                yield '<think>';
+              }
+              yield chunk.message.thinking;
+            }
+            if (chunk.message?.content) {
+              if (reasoningOpen) {
+                reasoningOpen = false;
+                yield '</think>';
+              }
+              yield chunk.message.content;
+            }
+            if (chunk.done) {
+              finalResponse = {
+                content: '',
+                model: request.model ?? '',
+                tokens: {
+                  prompt: chunk.prompt_eval_count ?? 0,
+                  completion: chunk.eval_count ?? 0,
+                  total: (chunk.prompt_eval_count ?? 0) + (chunk.eval_count ?? 0),
+                },
+                finishReason: chunk.done_reason ?? 'stop',
+              };
+            }
+          } catch {
+            // malformed chunk, skip
           }
-          if (chunk.done) {
-            finalResponse = {
-              content: '',
-              model: request.model ?? '',
-              tokens: {
-                prompt: chunk.prompt_eval_count ?? 0,
-                completion: chunk.eval_count ?? 0,
-                total: (chunk.prompt_eval_count ?? 0) + (chunk.eval_count ?? 0),
-              },
-              finishReason: chunk.done_reason ?? 'stop',
-            };
-          }
-        } catch {
-          // malformed chunk, skip
         }
       }
+    } finally {
+      // Si el consumidor corta antes de tiempo (Stop o bucle de razonamiento), cierra
+      // la conexión para que el servidor deje de generar.
+      await reader.cancel().catch(() => {});
     }
+
+    if (reasoningOpen) yield '</think>';
 
     return finalResponse ?? { content: '', model: request.model ?? '', tokens: { prompt: 0, completion: 0, total: 0 }, finishReason: 'stop' };
   }
