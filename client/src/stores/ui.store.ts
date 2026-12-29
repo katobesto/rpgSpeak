@@ -10,6 +10,8 @@ export interface AppearancePrefs {
   fontSize: 'sm' | 'md' | 'lg';
   showTimestamps: boolean;
   showTokenCount: boolean;
+  /** Generar y reproducir la voz de cada respuesta al recibirla */
+  autoPlayVoice: boolean;
 }
 
 const DEFAULT_APPEARANCE: AppearancePrefs = {
@@ -18,6 +20,7 @@ const DEFAULT_APPEARANCE: AppearancePrefs = {
   fontSize: 'md',
   showTimestamps: false,
   showTokenCount: false,
+  autoPlayVoice: false,
 };
 
 const FONT_SIZE_MAP: Record<string, string> = {

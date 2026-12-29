@@ -102,7 +102,7 @@ server/src/modules/
 
 **Key components**:
 - `client/src/components/chat/ChatWindow.tsx` — the main chat view; renders `MessageList`, `MessageInput`, `GroupPanel`, modals.
-- `client/src/components/settings/SettingsPanel.tsx` — all settings UI in one large file (~2100 lines). Tab visibility is role-gated: `admin` sees all 8 tabs; `user` sees only **Perfil** and **Apariencia**.
+- `client/src/components/settings/SettingsPanel.tsx` — all settings UI in one large file (~2100 lines). Tab visibility is role-gated: `admin` sees all 8 tabs; `user` sees only **Perfil** and **Preferencias**.
 - `client/src/components/characters/CharacterEditor.tsx` — full character creation/edit form.
 
 ### Role system

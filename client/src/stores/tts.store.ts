@@ -66,10 +66,40 @@ function cacheSet(key: string, blob: Blob): void {
 
 // ─── Audio state (módulo-level) ───────────────────────────────────────────────
 
+// Un único elemento para toda la sesión: iOS concede el permiso de sonar sin
+// pulsación a cada elemento por separado (ver unlockAudio).
+const _element = new Audio();
+let _unlocked = false;
+
 let _audio:     HTMLAudioElement | null = null;
 let _objectUrl: string | null = null;
 let _pausedMsgId: string | null = null; // qué mensaje está pausado (no liberado)
 let _abort:     AbortController | null = null; // síntesis en curso
+
+/** WAV de 50 ms en silencio. */
+function silentWav(): Blob {
+  const samples = 400;
+  const buf = new ArrayBuffer(44 + samples);
+  const v = new DataView(buf);
+  const ascii = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  ascii(0, 'RIFF'); v.setUint32(4, 36 + samples, true); ascii(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  ascii(36, 'data'); v.setUint32(40, samples, true);
+  new Uint8Array(buf, 44).fill(128);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+/** Llamar durante una pulsación: deja el elemento autorizado para sonar después sin ella. */
+export function unlockAudio(): void {
+  if (_unlocked || _audio) return;
+  const url = URL.createObjectURL(silentWav());
+  _element.src = url;
+  _element.play()
+    .then(() => { _unlocked = true; })
+    .catch(() => { /* se reintenta en la siguiente pulsación */ })
+    .finally(() => URL.revokeObjectURL(url));
+}
 
 function releaseAudio() {
   _abort?.abort();
@@ -155,7 +185,8 @@ interface TtsStore {
   currentTime: number;
   cachedKeys:  ReadonlySet<string>;
 
-  speak:           (messageId: string, text: string, config?: Partial<TtsConfig>) => Promise<void>;
+  /** `auto`: lanzado por la app al llegar una respuesta, sin pulsación del usuario. */
+  speak:           (messageId: string, text: string, config?: Partial<TtsConfig>, opts?: { auto?: boolean }) => Promise<void>;
   pause:           () => void;
   resume:          () => void;
   stop:            () => void;
@@ -249,7 +280,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   },
 
   // ── Síntesis y reproducción ───────────────────────────────────────────────
-  async speak(messageId, text, config) {
+  async speak(messageId, text, config, opts) {
     const { playingId, loadingId, pausedId } = get();
 
     // Si este mensaje está PAUSADO → reanudar (no re-sintetizar)
@@ -276,7 +307,8 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     const AudioCtxClass =
       window.AudioContext ??
       (window as Record<string, unknown>).webkitAudioContext as typeof AudioContext | undefined;
-    if (AudioCtxClass) {
+    // Sin pulsación, resume() puede no resolverse nunca.
+    if (AudioCtxClass && !opts?.auto) {
       try {
         const ctx = new AudioCtxClass();
         await ctx.resume();
@@ -330,8 +362,8 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
       }
 
       const url   = URL.createObjectURL(blob);
-      const audio = new Audio();
-      if (body) audio.disableRemotePlayback = true; // requisito de ManagedMediaSource
+      const audio = _element;
+      audio.disableRemotePlayback = Boolean(body); // requisito de ManagedMediaSource
       audio.src   = url;
       _audio      = audio;
       _objectUrl  = url;
@@ -424,6 +456,12 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
 
     } catch (err) {
       if (abort.signal.aborted) return; // parado a propósito: el estado ya es de otro
+      // El navegador exige una pulsación: el audio queda listo para «Continuar».
+      if (_audio && (err as Error).name === 'NotAllowedError') {
+        _pausedMsgId = messageId;
+        set({ loadingId: null, playingId: null, pausedId: messageId });
+        return;
+      }
       releaseAudio();
       const msg = err instanceof Error ? err.message : String(err);
       console.error('[TTS]', msg);

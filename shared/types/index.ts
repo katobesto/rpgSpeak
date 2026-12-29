@@ -690,8 +690,6 @@ export interface TtsSettings {
   speed: number;
   /** Generation temperature — 0.1 (stable) to 1.0 (expressive) */
   temperature: number;
-  /** Automatically play TTS for new AI messages */
-  autoPlay: boolean;
   /** Lista de sustituciones de texto para mejorar la pronunciación */
   replacements: TtsTextReplacement[];
 }

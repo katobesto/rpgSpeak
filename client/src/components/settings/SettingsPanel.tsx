@@ -16,6 +16,7 @@ import type { Provider, CreateProviderDto, UpdateProviderDto, AppSettings, TtsSe
 import { useUiStore } from '../../stores/ui.store.ts';
 import { useAuthStore } from '../../stores/auth.store.ts';
 import { conversationsApi } from '../../api/conversations.ts';
+import { isVoiceConfigured } from '../../hooks/useAutoSpeak.ts';
 import { QwenTtsConfigForm } from './QwenTtsConfigForm.tsx';
 import { AvatarCropModal } from '../characters/AvatarCropModal.tsx';
 
@@ -190,6 +191,21 @@ export function SettingsPanel() {
           {tab === 'appearance' && (
             <>
               <NarrationStyleSection />
+
+              <Section title="Voz">
+                <ToggleRow
+                  label="Reproducir respuestas automáticamente"
+                  description={
+                    isVoiceConfigured(settings.ttsSettings)
+                      ? 'Genera y reproduce el audio de cada mensaje en cuanto se recibe'
+                      : isAdmin
+                        ? 'No disponible: activa la síntesis de voz y elige una voz en Voz / TTS'
+                        : 'No disponible: el administrador aún no ha configurado la voz'
+                  }
+                  disabled={!isVoiceConfigured(settings.ttsSettings)}
+                  checked={appearance.autoPlayVoice && isVoiceConfigured(settings.ttsSettings)}
+                  onChange={(v) => setAppearancePref('autoPlayVoice', v)} />
+              </Section>
 
               <Section title="Tema">
                 <div className="flex gap-2">
@@ -1291,7 +1307,7 @@ function VoiceSection({
         <div className="space-y-3">
           <ToggleRow
             label="Activar síntesis de voz"
-            description="Muestra el botón de altavoz en los mensajes de la IA"
+            description="Permite que cada usuario active la lectura automática de las respuestas en Preferencias"
             checked={tts.enabled}
             onChange={(v) => setTts({ enabled: v })}
           />
@@ -1314,12 +1330,6 @@ function VoiceSection({
 
       {/* ── Playback parameters ──────────────────────────────────────────────── */}
       <Section title="Parámetros de reproducción">
-        <ToggleRow
-          label="Reproducir automáticamente"
-          description="Reproduce cada respuesta de la IA sin pulsar el botón"
-          checked={tts.autoPlay}
-          onChange={(v) => setTts({ autoPlay: v })}
-        />
         <SliderRow label="Velocidad" value={tts.speed} min={0.5} max={2.0} step={0.1}
           format={(v) => `${v.toFixed(1)}×`} onChange={(v) => setTts({ speed: v })} />
         <SliderRow label="Expresividad" value={tts.temperature} min={0.1} max={1.0} step={0.05}
@@ -1844,8 +1854,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function ToggleRow({ label, description, checked, onChange }: {
-  label: string; description: string; checked: boolean; onChange: (v: boolean) => void;
+function ToggleRow({ label, description, checked, onChange, disabled }: {
+  label: string; description: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between py-2 border-b border-border last:border-0">
@@ -1854,10 +1864,14 @@ function ToggleRow({ label, description, checked, onChange }: {
         <p className="text-xs text-text-muted">{description}</p>
       </div>
       <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative w-10 h-5 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-surface-3'}`}
+        className={`relative flex-shrink-0 ml-3 w-10 h-5 rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${checked ? 'bg-accent' : 'bg-surface-3'}`}
       >
-        <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+        <span className={`absolute top-0.5 left-0 w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
       </button>
     </div>
   );

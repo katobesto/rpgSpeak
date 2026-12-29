@@ -103,6 +103,9 @@ interface ChatState extends StreamingState {
    *  botón junto a "Continúa", para revisar la animación a demanda. */
   previewDiceRoll: () => void;
 
+  /** Respuesta recién terminada, a la espera de que useAutoSpeak la lea (o la descarte). */
+  autoSpeakId: string | null;
+
   stopStreaming: (() => void) | null;
   abort: () => void;
 }
@@ -164,6 +167,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pendingAutoStart: null,
   lastAttemptedMessage: null,
   pendingDiceRoll: null,
+  autoSpeakId: null,
 
   resolveDiceRoll: () => {
     const pending = get().pendingDiceRoll;
@@ -436,6 +440,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             streamingContent: '',
             streamingMessageId: null,
             stopStreaming: null,
+            autoSpeakId: messageId,
             messages: s.messages.map((m) =>
               m.id === tempId ? { ...m, id: userMessageId } : m
             ).map((m) =>
@@ -697,6 +702,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             streamingContent: '',
             streamingMessageId: null,
             stopStreaming: null,
+            autoSpeakId: messageId,
             messages: s.messages.map((m) =>
               m.id === placeholderId
                 ? {

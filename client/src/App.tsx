@@ -10,6 +10,13 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { LoginPage } from './components/auth/LoginPage.tsx';
 import { useUiStore } from './stores/ui.store.ts';
 import { useAuthStore } from './stores/auth.store.ts';
+import { useAutoSpeak } from './hooks/useAutoSpeak.ts';
+
+/** Solo se monta con sesión iniciada: necesita los ajustes del servidor. */
+function AutoSpeak() {
+  useAutoSpeak();
+  return null;
+}
 
 export default function App() {
   const { theme, initForUser, mobileSidebarOpen, setMobileSidebarOpen } = useUiStore();
@@ -87,6 +94,7 @@ export default function App() {
 
   return (
     <>
+      <AutoSpeak />
       <ImageLightbox />
       <MainLayout>
         <Routes>
