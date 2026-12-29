@@ -199,7 +199,7 @@ export function StoryEditor({ story, open, onClose }: StoryEditorProps) {
                   Modo Aventura / RPG
                 </span>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Activa el modo Game Master: la IA narra como GM, gestiona mecánicas RPG y tras cada suceso te ofrece 3 acciones para elegir (o escribes la tuya).
+                  Activa el modo Game Master: la IA narra como GM, gestiona mecánicas RPG y tras cada suceso te ofrece entre 2 y 5 acciones para elegir (o escribes la tuya).
                 </p>
               </div>
             </div>

@@ -29,6 +29,7 @@ import { NoteRepository } from '../../modules/notes/note.repository.js';
 import { stripOocNotes } from './ooc.js';
 import { DICE_ROLL_RE, resolveRollSheet, resolveRollModifier, rollDice, resolveDiceTriggerAsync, type DiceRollResult } from './dice.js';
 import { extractActionChoices } from './action-choices.js';
+import { detectStoryAdvance } from './story-advance.js';
 import { fixDanglingActionPunctuation } from './narrative-format.js';
 import { recordBgUsage, readBgUsage, diffBgUsage } from './bg-usage.js';
 
@@ -767,6 +768,9 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
 
     const isAdventureMode = linkedStories.some((s) => s.adventureMode);
 
+    // Modo RPG: «Continúa» cede la iniciativa y pide avanzar (ver story-advance.ts).
+    const storyAdvance = isAdventureMode ? detectStoryAdvance(userMessage) : null;
+
     // Nivel de tiradas de ESTA conversación. La preferencia guardada manda
     // sobre adventureMode; sin preferencia se conserva el comportamiento
     // histórico (tiradas puntuales solo en aventura).
@@ -848,7 +852,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     // narrar — una vez resuelto el desenlace en prosa no hay forma limpia de
     // deshacerlo. Ver resolveDiceTriggerAsync (dice.ts) para el detalle.
     let preResolvedDiceRoll: DiceRollResult | undefined;
-    if (diceDifficulty > 0 && settings.diceRefereeEnabled) {
+    if (diceDifficulty > 0 && settings.diceRefereeEnabled && !storyAdvance) {
       const trigger = await resolveDiceTriggerAsync(
         llm, modelId, diceDifficulty, userMessageForAnalysis, playerSheet, conversationId,
       );
@@ -940,7 +944,8 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     // — ahí un salto es la función, no un bug. Aquí se ancla el significado
     // de la versión ligera: seguir el momento actual, no saltar de escena. Solo
     // afecta a esta generación (el mensaje guardado sigue siendo "Continúa" limpio).
-    const isBareContinue = userMessage.trim() === 'Continúa';
+    // En modo RPG el significado es otro: avanzar hacia el próximo evento.
+    const isBareContinue = !storyAdvance && userMessage.trim() === 'Continúa';
     const contextMessages = [...historyForContext, { ...userMsg, role: 'user' as const }];
     if (isBareContinue) {
       const last = contextMessages[contextMessages.length - 1];
@@ -970,7 +975,9 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       groupCharacters: contextGroupChars,
       narratorMode,
       adventureMode: isAdventureMode,
-      diceDifficulty,
+      // Sin acción del jugador no hay nada que tirar.
+      diceDifficulty: storyAdvance ? 0 : diceDifficulty,
+      storyAdvance,
       affinityDifficulty,
       preResolvedDiceRoll,
       userDisplayName: opts.userDisplayName,

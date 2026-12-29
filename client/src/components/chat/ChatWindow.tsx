@@ -1464,6 +1464,7 @@ function ConvSummaryPopup({
 //     el modo activo (personaje o narrador): sirve para cuando el jugador no
 //     tiene nada que añadir y solo quiere que la escena siga su curso natural
 //     (un personaje termine de hablar, una acción en marcha se resuelva).
+//     En modo RPG el servidor lo trata como «avanza hacia el próximo evento».
 //   · "Continúa la historia" — un empujón fuerte y explícito. Siempre fuerza
 //     modo narrador con una instrucción específica: resolver cualquier acción
 //     pendiente y hacer avanzar la trama de forma sustancial, no solo sostener

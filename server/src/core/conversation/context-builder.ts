@@ -3,6 +3,7 @@ import { DEFAULT_AFFINITY_DIFFICULTY, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/s
 import { MemoryRepository } from '../memory/memory.repository.js';
 import { diceRollInstruction, buildResolvedDiceBlock } from './dice.js';
 import { ACTION_CHOICES_BLOCK, ACTION_CHOICES_REMINDER } from './action-choices.js';
+import { STEADY_PACE_LINE, buildAdvanceDirective, type StoryAdvance } from './story-advance.js';
 import { ContextRepository, type ContextItemWithEmbedding } from '../../modules/context/context.repository.js';
 import { ProviderRepository } from '../../modules/providers/provider.repository.js';
 import { createProvider } from '../llm/provider.factory.js';
@@ -35,6 +36,8 @@ export interface BuildContextOptions {
   groupCharacters?: Character[];  // Otros personajes del grupo (para modo narrador y modo personaje)
   narratorMode?: boolean;         // true = prompt de narrador omnisciente
   adventureMode?: boolean;        // true = full GM/RPG behavior
+  /** Modo RPG: el jugador ha pedido que la historia avance («Continúa»). */
+  storyAdvance?: StoryAdvance | null;
   /** Nivel de tiradas de esta conversación (0-3), ya resuelto por el engine.
    *  Manda sobre adventureMode: es la preferencia explícita del usuario. */
   diceDifficulty?: number;
@@ -901,6 +904,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     groupCharacters = [],
     narratorMode = false,
     adventureMode = false,
+    storyAdvance = null,
     diceDifficulty = 0,
     affinityDifficulty = DEFAULT_AFFINITY_DIFFICULTY,
     preResolvedDiceRoll,
@@ -1467,7 +1471,9 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       }
     }
   }
-  const pendingEventsBlock    = buildPendingEventsBlock(stories, occurredEventIds, pendingRelevance);
+  const pendingEventsBlock    = buildPendingEventsBlock(
+    stories, occurredEventIds, pendingRelevance, storyAdvance !== null,
+  );
   const occurredEventsBlock   = buildOccurredEventsBlock(stories, occurredEventIds);
   const partyStateBlock       = buildPartyStateBlock(partyState);
 
@@ -1792,7 +1798,9 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     if (varietyBlock) {
       // La regla anti-repetición y los avisos de frase/voz viven juntos: el
       // guardián de variedad es el dato y la regla es su lectura.
-      history.push({ role: 'system', content: `${varietyBlock}\n\nResponde a ESTA acción, no al resto del contexto: lo que no afecta a lo que ocurre ahora, no entra.` });
+      history.push({ role: 'system', content: storyAdvance
+        ? varietyBlock
+        : `${varietyBlock}\n\nResponde a ESTA acción, no al resto del contexto: lo que no afecta a lo que ocurre ahora, no entra.` });
       footerCount++;
     }
   }
@@ -1922,12 +1930,17 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
     if (markers.length > 0) {
       anchorParts.push(`Marcadores técnicos, solo si aplican, en línea propia tras el último párrafo (el sistema los borra): ${markers.join(' · ')}.`);
     }
-    const action = lastMessage.content.trim().replace(/\s+/g, ' ');
-    anchorParts.push(`El jugador acaba de hacer esto: ${action.length > 300 ? `${action.slice(0, 300)}…` : action}`);
-    anchorParts.push(
-      'Responde a ESTA acción. El resto del contexto (hilos, memorias, eventos, historia) es fondo: ' +
-      'solo tráelo si afecta directamente a lo que ocurre ahora. No recapitules el pasado.',
-    );
+    if (storyAdvance) {
+      anchorParts.push(buildAdvanceDirective(storyAdvance, narratorMode, pendingEventsBlock !== null));
+    } else {
+      const action = lastMessage.content.trim().replace(/\s+/g, ' ');
+      anchorParts.push(`El jugador acaba de hacer esto: ${action.length > 300 ? `${action.slice(0, 300)}…` : action}`);
+      anchorParts.push(
+        'Responde a ESTA acción. El resto del contexto (hilos, memorias, eventos, historia) es fondo: ' +
+        'solo tráelo si afecta directamente a lo que ocurre ahora. No recapitules el pasado.',
+      );
+      if (adventureMode) anchorParts.push(STEADY_PACE_LINE);
+    }
     if (adventureMode) anchorParts.push(ACTION_CHOICES_REMINDER);
     history.push({ role: 'system', content: anchorParts.join('\n') });
     footerCount++;
@@ -2146,6 +2159,7 @@ function buildPendingEventsBlock(
   stories: Story[],
   occurredEventIds: Set<string>,
   isRelevant?: (e: Story['persistentEvents'][number]) => boolean,
+  advancing = false,
 ): string | null {
   const pending = stories.flatMap(pendingEventsOf(occurredEventIds));
   if (pending.length === 0) return null;
@@ -2157,10 +2171,13 @@ function buildPendingEventsBlock(
   // evento no se pierde — sigue en la base de datos y reaparece con sus
   // instrucciones completas en cuanto la acción del jugador vuelva a
   // conectar con él.
-  const relevant = isRelevant ? pending.filter(isRelevant) : pending;
-  if (isRelevant && relevant.length === 0) return null;
+  // En un turno de avance («Continúa») no hay acción con la que comparar: el
+  // filtro descartaría justo el evento hacia el que hay que ir. Se toma el
+  // siguiente en orden de guion.
+  const relevant = isRelevant && !advancing ? pending.filter(isRelevant) : pending;
+  if (relevant.length === 0) return null;
 
-  const sorted = relevant.sort((a, b) => b.importance - a.importance).slice(0, 6);
+  const sorted = (advancing ? relevant : relevant.sort((a, b) => b.importance - a.importance)).slice(0, 6);
   const [next, ...horizon] = sorted;
 
   const fmtEvent = (e: Story['persistentEvents'][number]) =>
@@ -2188,9 +2205,9 @@ function buildPendingEventsBlock(
     `## Trama pendiente\n` +
     `Aún no ha ocurrido. No es una ruta fija, pero la historia avanza hacia ella.\n\n` +
     `▶ Próximo destino: ${fmtEvent(next)}\n\n` +
-    `Siembra un gancho cada dos o tres respuestas, variando el tipo (un rumor, un PNJ, una señal, una necesidad práctica). ` +
+    (advancing ? '' : `Siembra un gancho cada dos o tres respuestas, variando el tipo (un rumor, un PNJ, una señal, una necesidad práctica). `) +
     (nextLocation ? `Ocurre en «${nextLocation}»: si la escena está en otro sitio, da razones para ir y narra el trayecto. ` : '') +
-    `Si el jugador se desvía, síguelo; el mundo sigue moviéndose mientras tanto. ` +
+    (advancing ? '' : `Si el jugador se desvía, síguelo; el mundo sigue moviéndose mientras tanto. `) +
     `Como máximo un evento por respuesta, y solo si su disparador se cumplió de verdad.` +
     horizonPart
   );
