@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getAuthHeader } from '../api/client.ts';
+import { needsLeadIn, withLeadIn } from '../utils/mp3LeadIn.ts';
 import type { TtsTextReplacement } from '@rpgspeak/shared';
 
 // ─── Text cleaning ────────────────────────────────────────────────────────────
@@ -135,7 +136,8 @@ function mediaSourceClass(): typeof MediaSource | undefined {
   return cls?.isTypeSupported('audio/mpeg') ? cls : undefined;
 }
 
-/** Vuelca el MP3 en `source` según llega y devuelve el audio completo al terminar. */
+/** Vuelca el MP3 en `source` según llega y devuelve el audio completo al terminar
+ *  (sin el ruido previo, que es solo para reproducirlo). */
 async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>): Promise<Blob> {
   if (source.readyState !== 'open') {
     await new Promise((r) => source.addEventListener('sourceopen', r, { once: true }));
@@ -147,12 +149,13 @@ async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>):
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      const chunk = value as unknown as BlobPart & BufferSource;
+      const chunk = value as unknown as BlobPart;
+      const playable = (parts.length === 0 && needsLeadIn() ? withLeadIn(value) : value) as unknown as BufferSource;
       parts.push(chunk);
       await new Promise<void>((resolve, reject) => {
         buffer.onupdateend = () => resolve();
         buffer.onerror = () => reject(new Error('Error al decodificar el audio'));
-        buffer.appendBuffer(chunk);
+        buffer.appendBuffer(playable);
       });
     }
   } finally {
@@ -359,6 +362,12 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
           blob = new Blob([await resp.arrayBuffer()], { type: contentType });
           saveToCache(blob);
         }
+      }
+
+      if (blob instanceof Blob && needsLeadIn()) {
+        const mp3 = withLeadIn(new Uint8Array(await blob.arrayBuffer()));
+        if (abort.signal.aborted) return;
+        blob = new Blob([mp3 as unknown as BlobPart], { type: blob.type });
       }
 
       const url   = URL.createObjectURL(blob);
