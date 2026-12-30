@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { getAuthHeader } from '../api/client.ts';
-import { needsLeadIn, withLeadIn } from '../utils/mp3LeadIn.ts';
+import { isIos, withLeadIn } from '../utils/mp3LeadIn.ts';
 import type { TtsTextReplacement } from '@rpgspeak/shared';
 
 // ─── Text cleaning ────────────────────────────────────────────────────────────
@@ -129,15 +129,15 @@ function releaseAudio() {
 
 // ─── Reproducción progresiva ──────────────────────────────────────────────────
 
-/** iPhone solo ofrece ManagedMediaSource; el resto de navegadores, MediaSource. */
+/** En iOS no se usa: con la pantalla bloqueada, si el audio se queda un instante
+ *  sin datos, el sistema congela la página y ya no hay quien le dé el siguiente
+ *  trozo. Allí se descarga entero y lo reproduce el sistema por su cuenta. */
 function mediaSourceClass(): typeof MediaSource | undefined {
-  const w = window as unknown as { ManagedMediaSource?: typeof MediaSource; MediaSource?: typeof MediaSource };
-  const cls = w.ManagedMediaSource ?? w.MediaSource;
+  const cls = isIos() ? undefined : window.MediaSource;
   return cls?.isTypeSupported('audio/mpeg') ? cls : undefined;
 }
 
-/** Vuelca el MP3 en `source` según llega y devuelve el audio completo al terminar
- *  (sin el ruido previo, que es solo para reproducirlo). */
+/** Vuelca el MP3 en `source` según llega y devuelve el audio completo al terminar. */
 async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>): Promise<Blob> {
   if (source.readyState !== 'open') {
     await new Promise((r) => source.addEventListener('sourceopen', r, { once: true }));
@@ -149,13 +149,12 @@ async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>):
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      const chunk = value as unknown as BlobPart;
-      const playable = (parts.length === 0 && needsLeadIn() ? withLeadIn(value) : value) as unknown as BufferSource;
+      const chunk = value as unknown as BlobPart & BufferSource;
       parts.push(chunk);
       await new Promise<void>((resolve, reject) => {
         buffer.onupdateend = () => resolve();
         buffer.onerror = () => reject(new Error('Error al decodificar el audio'));
-        buffer.appendBuffer(playable);
+        buffer.appendBuffer(chunk);
       });
     }
   } finally {
@@ -163,6 +162,12 @@ async function pumpAudio(source: MediaSource, body: ReadableStream<Uint8Array>):
     if (source.readyState === 'open') source.endOfStream();
   }
   return new Blob(parts, { type: 'audio/mpeg' });
+}
+
+/** Declara la página como reproductor, para que iOS no la calle al bloquear la pantalla. */
+function claimPlaybackSession(): void {
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = 'playback';
 }
 
 function msUpdate(audio: HTMLAudioElement) {
@@ -364,7 +369,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
         }
       }
 
-      if (blob instanceof Blob && needsLeadIn()) {
+      if (blob instanceof Blob && isIos()) {
         const mp3 = withLeadIn(new Uint8Array(await blob.arrayBuffer()));
         if (abort.signal.aborted) return;
         blob = new Blob([mp3 as unknown as BlobPart], { type: blob.type });
@@ -372,7 +377,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
 
       const url   = URL.createObjectURL(blob);
       const audio = _element;
-      audio.disableRemotePlayback = Boolean(body); // requisito de ManagedMediaSource
+      claimPlaybackSession();
       audio.src   = url;
       _audio      = audio;
       _objectUrl  = url;
