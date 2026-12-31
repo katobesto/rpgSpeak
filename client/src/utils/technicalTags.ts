@@ -8,7 +8,7 @@
  * con el contenido limpio (≈2 s en la QA-C). Se suprimen en el RENDER y no en
  * `onToken`: así no se altera el texto que el store podría reenviar al servidor.
  */
-const TECHNICAL_TAG_RE = /\[(?:AFINIDAD|UBICACI[OÓ]N|LOCATION):[^\]\n]*\]/gi;
+const TECHNICAL_TAG_RE = /\[(?:AFINIDAD|UBICACI[OÓ]N|LOCATION|EVENT[OA]?[_ ]?OCURRID[OA]):[^\]\n]*\]/gi;
 
 /** Bloque ```acciones del modo RPG: llega al final y el servidor lo convierte en
  *  `metadata.suggestedActions`. Aquí solo se oculta mientras se genera. */

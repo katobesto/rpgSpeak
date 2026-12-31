@@ -27,7 +27,7 @@ export function detectStoryAdvance(message: string): StoryAdvance | null {
 }
 
 /** Turnos seguidos sin avance que se toleran antes del empujón. */
-export const PUSH_AFTER_TURNS: Record<ImaginationLevel, number> = { 0: 8, 1: 5, 2: 3, 3: 2 };
+export const PUSH_AFTER_TURNS: Record<ImaginationLevel, number> = { 0: 6, 1: 4, 2: 2, 3: 1 };
 
 /** Respuestas seguidas, contando hacia atrás, en las que la historia no se movió.
  *  Los mensajes sin la marca son anteriores a esta función: ahí se deja de contar. */
@@ -85,6 +85,7 @@ export function buildPaceDirective(push: boolean, { narratorMode, hasNextEvent, 
       `Si la acción exige una [TIRADA:...], pídela y deja el cambio para después del resultado.`
     : `La historia avanza en cada respuesta: lo que hace el jugador llega aquí mismo a su consecuencia y deja la situación en un punto distinto. ` +
       `Si su acción lo lleva a otro lugar o hacia un evento, nárralo hasta que llegue: no te quedes en los preparativos. ` +
+      `Si su acción es pasiva (mirar, beber, esperar, callar), el mundo se mueve por su cuenta: alguien hace o descubre algo; que no se limiten a comentar lo que hace el jugador. ` +
       `Si pides una [TIRADA:...], ese avance llega con su resultado.`;
   return [pace, STYLE[imagination]].filter(Boolean).join('\n');
 }

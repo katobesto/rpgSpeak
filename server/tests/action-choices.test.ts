@@ -134,18 +134,19 @@ const PUSH = /La escena lleva varios turnos en el mismo punto/;
 test('modo RPG: el siguiente evento del guion se ve siempre y las opciones llevan hacia él', async () => {
   const { prompts } = await runTurn(true, 'El lobo gruñe.', 'Le cuento a Meira un chiste sobre gallinas');
   assert.match(prompts[1], /Próximo destino: «El puente roto»/);
-  assert.match(prompts[1], /Una o dos de ellas tienen que llevar a un avance real de la historia: acercar al jugador al «Próximo destino»/);
+  assert.match(prompts[1], /La PRIMERA tiene que llevar a un avance real de la historia/);
+  assert.match(prompts[1], /La primera debe ponerse en marcha hacia el próximo destino \(al llegar al río\)/);
 });
 
 test('una escena estancada recibe un empujón, y el contador vuelve a empezar', async () => {
   const { prompts } = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 2, turns: 9 });
-  assert.deepEqual(prompts.map((p) => PUSH.test(p)), [false, false, false, true, false, false, false, true, false]);
-  assert.doesNotMatch(prompts[3], /Siembra un gancho|lo que no afecta a lo que ocurre ahora, no entra/);
+  assert.deepEqual(prompts.map((p) => PUSH.test(p)), [false, false, true, false, false, true, false, false, true]);
+  assert.doesNotMatch(prompts[2], /Siembra un gancho|lo que no afecta a lo que ocurre ahora, no entra/);
 });
 
 test('el nivel de imaginación cambia la frecuencia del empujón y el tono', async () => {
   const wild = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 3, turns: 4 });
-  assert.deepEqual(wild.prompts.map((p) => PUSH.test(p)), [false, false, true, false]);
+  assert.deepEqual(wild.prompts.map((p) => PUSH.test(p)), [false, true, false, true]);
   assert.match(wild.prompts[0], /Sé muy imaginativo/);
   const sober = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 0, turns: 6 });
   assert.ok(sober.prompts.every((p) => !PUSH.test(p) && /Tono sobrio/.test(p)));
@@ -155,6 +156,9 @@ test('cambiar de lugar o vivir un evento cuenta como avance', async () => {
   const event = await runTurn(true, 'El puente cede.\n[EVENTO_OCURRIDO:El puente roto]', 'Sigo');
   assert.equal((event.metadata as { storyProgress?: boolean }).storyProgress, true);
   assert.match(event.prompts[1], /Próximo destino: «El rey lobo»/);
+  const typo = await runTurn(true, 'El puente cede.\n[EVENT_OCURRIDO:El puente roto]', 'Sigo');
+  assert.equal(typo.saved?.content, 'El puente cede.');
+  assert.match(typo.prompts[1], /Próximo destino: «El rey lobo»/);
   const place = await runTurn(true, 'Llegas.\n[UBICACION:Río]', 'Sigo');
   assert.equal((place.metadata as { storyProgress?: boolean }).storyProgress, true);
 });

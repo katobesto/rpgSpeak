@@ -1471,7 +1471,9 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     // narrates one of the script's pending events. We match the title against
     // the linked stories' triggered events, persist the occurred status for this
     // conversation, and strip all occurrences from the visible content.
-    const EVENT_DONE_RE = /\[EVENTO_OCURRIDO:\s*([^\]]+?)\s*\]/gi;
+    // Gemma a veces deforma el marcador ([EVENT_OCURRIDO:...]): sin tolerarlo, la
+    // etiqueta quedaba a la vista y el evento seguía pendiente.
+    const EVENT_DONE_RE = /\[EVENT[OA]?[_ ]?OCURRID[OA]:\s*([^\]]+?)\s*\]/gi;
     const eventMatches = [...cleanContent.matchAll(EVENT_DONE_RE)];
     const occurredBefore = occurredEventIds.size;
     if (eventMatches.length > 0) {

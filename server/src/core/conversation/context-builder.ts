@@ -2,7 +2,7 @@ import type { ImaginationLevel, ChatMessage, Character, Story, Message, MemoryEn
 import { DEFAULT_IMAGINATION, DEFAULT_AFFINITY_DIFFICULTY, ROMANCE_LIVE_THRESHOLD } from '@rpgspeak/shared';
 import { MemoryRepository } from '../memory/memory.repository.js';
 import { diceRollInstruction, buildResolvedDiceBlock } from './dice.js';
-import { buildActionChoicesBlock, ACTION_CHOICES_REMINDER } from './action-choices.js';
+import { buildActionChoicesBlock, buildActionChoicesReminder } from './action-choices.js';
 import { buildPaceDirective, buildAdvanceDirective, type StoryAdvance } from './story-advance.js';
 import { ContextRepository, type ContextItemWithEmbedding } from '../../modules/context/context.repository.js';
 import { ProviderRepository } from '../../modules/providers/provider.repository.js';
@@ -1951,7 +1951,7 @@ export async function buildContext(opts: BuildContextOptions): Promise<BuildCont
       );
       if (adventureMode) anchorParts.push(buildPaceDirective(storyPush, paceOptions));
     }
-    if (actionChoices) anchorParts.push(ACTION_CHOICES_REMINDER);
+    if (actionChoices) anchorParts.push(buildActionChoicesReminder(stories.flatMap(pendingEventsOf(occurredEventIds))[0] ?? null));
     history.push({ role: 'system', content: anchorParts.join('\n') });
     footerCount++;
   }
