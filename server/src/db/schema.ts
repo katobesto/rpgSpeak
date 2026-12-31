@@ -11,6 +11,7 @@ export const users = sqliteTable('users', {
   role:            text('role').notNull().default('user'), // 'admin' | 'user'
   isActive:        integer('is_active', { mode: 'boolean' }).notNull().default(true),
   narrationStyle:  text('narration_style').notNull().default('normal'), // 'normal' | 'medium' | 'short'
+  suggestedActions: integer('suggested_actions', { mode: 'boolean' }).notNull().default(true),
   createdAt:       text('created_at').notNull(),
   updatedAt:       text('updated_at').notNull(),
 });

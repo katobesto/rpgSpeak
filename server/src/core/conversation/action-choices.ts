@@ -6,12 +6,21 @@
 // llega al historial, ni a los resúmenes, ni a la voz. El cliente lo pinta como
 // botones y, al pulsar uno, envía ese texto como un mensaje normal del jugador.
 
+import type { ImaginationLevel } from '@rpgspeak/shared';
+
 export const MAX_ACTION_CHOICES = 5;
 const MAX_ACTION_LENGTH = 240;
 
+const BOLDNESS: Record<ImaginationLevel, string> = {
+  0: '',
+  1: '',
+  2: ' Otra puede ser atrevida o poco obvia.',
+  3: ' Otra debe ser audaz o insólita.',
+};
+
 /** Bloque del footer. Solo se inyecta en modo aventura. */
-export const ACTION_CHOICES_BLOCK =
-  `## Acciones sugeridas al jugador\n` +
+export function buildActionChoicesBlock(hasNextEvent: boolean, imagination: ImaginationLevel): string {
+  return `## Acciones sugeridas al jugador\n` +
   `Cuando termines tu respuesta, y después de los marcadores técnicos si los hay, añade SIEMPRE este bloque markdown con entre 2 y 5 acciones que el jugador podría hacer a continuación, tantas como caminos reales ofrezca la escena:\n` +
   '```acciones\n' +
   `- Intento rodear al monstruo sin hacer ruido\n` +
@@ -21,12 +30,18 @@ export const ACTION_CHOICES_BLOCK =
   `Las del ejemplo solo muestran el formato: escribe las que nazcan de lo que acaba de ocurrir en ESTA escena. ` +
   `Habla por el jugador, en primera persona («Intento…», «Voy…», «Le pregunto…»; nunca «Atacar» ni «Atacas»), en una sola frase breve y sin adelantar el resultado. ` +
   `Que sean caminos realmente distintos entre sí y posibles con lo que el jugador tiene y sabe.\n` +
+  `Una o dos de ellas tienen que llevar a un avance real de la historia: ` +
+  (hasNextEvent
+    ? `acercar al jugador al «Próximo destino» de la trama pendiente (ir a donde ocurre, buscar a quien interviene, hacer lo que lo dispara)`
+    : `irse a otro lugar, ir a por el objetivo pendiente o afrontar lo que se está evitando`) +
+  `. Escríbelas como una acción más, sin desvelar lo que pasará.${BOLDNESS[imagination]}\n` +
   `El sistema extrae el bloque y lo muestra como botones: no forma parte de la narración ni del diálogo, así que las reglas de formato, voz y cierre no se le aplican, y no lo menciones en el texto. ` +
   `Única excepción: si terminas pidiendo una [TIRADA:...] o el jugador muere, no lo añadas.`;
+}
 
 /** Recordatorio de una línea para el ancla, en la posición de máxima atención. */
 export const ACTION_CHOICES_REMINDER =
-  'Al final de todo, cierra con el bloque ```acciones con entre 2 y 5 acciones posibles del jugador, en primera persona (salvo si pides una [TIRADA:...] o el jugador muere).';
+  'Al final de todo, cierra con el bloque ```acciones con entre 2 y 5 acciones posibles del jugador, en primera persona, y que una o dos hagan avanzar la historia (salvo si pides una [TIRADA:...] o el jugador muere).';
 
 // El cierre es opcional: una respuesta cortada por límite de tokens lo pierde.
 const ACTION_BLOCK_RE = /(?:^|\n)[ \t]*```[ \t]*acciones\b[^\n]*(?:\n([\s\S]*?))?(?:\n?[ \t]*```|$)/gi;

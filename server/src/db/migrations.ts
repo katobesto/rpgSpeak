@@ -200,6 +200,7 @@ export function runMigrations(db: Db): void {
 
   // ─── Users — narration style preference ──────────────────────────────────
   try { db.run(sql`ALTER TABLE users ADD COLUMN narration_style TEXT NOT NULL DEFAULT 'normal'`); } catch { /* already exists */ }
+  try { db.run(sql`ALTER TABLE users ADD COLUMN suggested_actions INTEGER NOT NULL DEFAULT 1`); } catch { /* already exists */ }
 
   // ─── Stories — locations column ──────────────────────────────────────────
   try { db.run(sql`ALTER TABLE stories ADD COLUMN locations TEXT NOT NULL DEFAULT '[]'`); } catch { /* already exists */ }

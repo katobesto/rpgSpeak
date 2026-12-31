@@ -3,7 +3,7 @@ import {
   MAX_REASONING_ATTEMPTS, REASONING_GUIDE_BLOCK, ReasoningLoopDetector, buildLoopNudge, needsReasoningGuide,
   type ReasoningLoopKind,
 } from './reasoning-loop.js';
-import { matchCharacterName, effectiveDiceDifficulty, effectiveAffinityDifficulty } from '@rpgspeak/shared';
+import { matchCharacterName, effectiveDiceDifficulty, effectiveAffinityDifficulty, effectiveImagination } from '@rpgspeak/shared';
 import {
   computeClock, formatHeader, normalizeWorldState, parseTimeAdvance, parseSceneTag,
   applySceneTime, currentMinuteOfDay, DEFAULT_ADVANCE_MINUTES,
@@ -29,7 +29,7 @@ import { NoteRepository } from '../../modules/notes/note.repository.js';
 import { stripOocNotes } from './ooc.js';
 import { DICE_ROLL_RE, resolveRollSheet, resolveRollModifier, rollDice, resolveDiceTriggerAsync, type DiceRollResult } from './dice.js';
 import { extractActionChoices } from './action-choices.js';
-import { detectStoryAdvance } from './story-advance.js';
+import { detectStoryAdvance, turnsWithoutProgress, PUSH_AFTER_TURNS } from './story-advance.js';
 import { fixDanglingActionPunctuation } from './narrative-format.js';
 import { recordBgUsage, readBgUsage, diffBgUsage } from './bg-usage.js';
 
@@ -873,6 +873,13 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     const history = msgRepo.findByConversation(conversationId, branchId);
     const historyForContext = history.filter((m) => m.id !== userMsg.id) as Message[];
 
+    // Modo RPG: si la historia lleva varios turnos sin moverse, este turno pide un
+    // cambio. En un bucle de muerte no: ahí la secuencia debe repetirse.
+    const imagination = effectiveImagination(conversation.metadata?.imagination);
+    const storyPush = isAdventureMode && !storyAdvance && !currentDeathLoop &&
+      turnsWithoutProgress(historyForContext) >= PUSH_AFTER_TURNS[imagination];
+    if (storyPush) console.log('[story] Escena estancada — este turno pide un avance');
+
     const maxMessages = settings.maxContextMessages;
     // Build affinity info for all characters in this conversation
     const allCharsInConv = narratorMode ? groupCharacters : [character, ...contextGroupChars].filter((c): c is Character => c !== null);
@@ -884,6 +891,8 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
 
     // Resolve narration style prompt for the conversation owner
     const convOwner = conversation.userId ? getUserById(conversation.userId) : null;
+    // Respuestas sugeridas: preferencia del usuario. Si las quita, ni se le piden al modelo.
+    const actionChoices = isAdventureMode && (convOwner?.suggestedActionsEnabled ?? true);
     const ownerStyle = convOwner?.narrationStyle ?? 'normal';
     const narrationStylePrompt =
       ownerStyle === 'short'  ? (settings.narrationShortPrompt  || undefined) :
@@ -978,6 +987,9 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
       // Sin acción del jugador no hay nada que tirar.
       diceDifficulty: storyAdvance ? 0 : diceDifficulty,
       storyAdvance,
+      storyPush,
+      imagination,
+      actionChoices,
       affinityDifficulty,
       preResolvedDiceRoll,
       userDisplayName: opts.userDisplayName,
@@ -1327,7 +1339,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     if (isAdventureMode) {
       const extracted = extractActionChoices(accumulated);
       accumulated = extracted.content;
-      if (!aborted) suggestedActions = extracted.actions;
+      if (!aborted && actionChoices) suggestedActions = extracted.actions;
     }
 
     let affinityUpdates: AffinityUpdate[] = [];
@@ -1461,6 +1473,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     // conversation, and strip all occurrences from the visible content.
     const EVENT_DONE_RE = /\[EVENTO_OCURRIDO:\s*([^\]]+?)\s*\]/gi;
     const eventMatches = [...cleanContent.matchAll(EVENT_DONE_RE)];
+    const occurredBefore = occurredEventIds.size;
     if (eventMatches.length > 0) {
       for (const m of eventMatches) {
         const tagTitle = m[1].trim().toLowerCase();
@@ -1760,9 +1773,17 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
     }
     // ─────────────────────────────────────────────────────────────────────────
 
+    // ¿Se ha movido la historia? Un empujón o un «Continúa» cuentan como avance
+    // aunque no cambien de lugar; si se quedaron esperando una tirada, no.
+    const movedPlace = Boolean(locationUpdate) &&
+      locationUpdate!.trim().toLowerCase() !== (conversation.currentLocation ?? '').trim().toLowerCase();
+    const waitingRoll = Boolean(diceRoll) && !preResolvedDiceRoll;
+    const storyProgress = occurredEventIds.size > occurredBefore || movedPlace ||
+      ((storyPush || storyAdvance !== null) && !waitingRoll);
+
     // Con una tirada pedida a media narración o el jugador muerto no hay nada que
     // elegir todavía. La tirada del árbitro sí trae ya el desenlace narrado.
-    if ((diceRoll && !preResolvedDiceRoll) || (deathModeActive && deathMatches.length > 0)) {
+    if (waitingRoll || (deathModeActive && deathMatches.length > 0)) {
       suggestedActions = [];
     }
 
@@ -1784,6 +1805,7 @@ export async function generateStream(opts: StreamOptions): Promise<void> {
         ...(reasoningLoops.length ? { reasoningLoops } : {}),
         ...(diceRoll ? { diceRoll } : {}),
         ...(suggestedActions.length ? { suggestedActions } : {}),
+        ...(isAdventureMode && !aborted ? { storyProgress } : {}),
         ...(affinityUpdates.length ? { affinityUpdates } : {}),
         ...(fastLlmDebug ? { fastLlmDebug } : {}),
         promptMessages: sentMessages,

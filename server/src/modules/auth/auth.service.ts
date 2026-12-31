@@ -47,6 +47,7 @@ interface DbUserRow {
   role: string;
   is_active: number;
   narration_style: string;
+  suggested_actions: number;
   created_at: string;
   updated_at: string;
 }
@@ -59,6 +60,7 @@ function rowToUser(row: DbUserRow): User {
     appearance:     row.appearance ?? '',
     avatar:         row.avatar ?? null,
     narrationStyle: (row.narration_style ?? 'normal') as User['narrationStyle'],
+    suggestedActionsEnabled: row.suggested_actions !== 0,
     role:        row.role as UserRole,
     isActive:    Boolean(row.is_active),
     createdAt:   row.created_at,
@@ -108,7 +110,7 @@ export function updateDisplayName(userId: string, displayName: string): { token:
 
 export function updateProfile(
   userId: string,
-  updates: { displayName?: string; appearance?: string; narrationStyle?: string },
+  updates: { displayName?: string; appearance?: string; narrationStyle?: string; suggestedActionsEnabled?: boolean },
 ): { token: string; user: User } | null {
   const db = getDb();
   const ts = new Date().toISOString();
@@ -120,6 +122,9 @@ export function updateProfile(
   }
   if (updates.narrationStyle !== undefined) {
     db.run(sql`UPDATE users SET narration_style = ${updates.narrationStyle}, updated_at = ${ts} WHERE id = ${userId}`);
+  }
+  if (updates.suggestedActionsEnabled !== undefined) {
+    db.run(sql`UPDATE users SET suggested_actions = ${updates.suggestedActionsEnabled ? 1 : 0}, updated_at = ${ts} WHERE id = ${userId}`);
   }
   const user = getUserById(userId);
   if (!user) return null;

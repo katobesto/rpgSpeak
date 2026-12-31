@@ -7,15 +7,20 @@ import type { Character } from '@rpgspeak/shared';
 import { Avatar } from '../ui/Avatar.tsx';
 import { ModelSelector } from './ModelSelector.tsx';
 
+/** Permite llevar el cursor al recuadro desde otros componentes del chat. */
+export const CHAT_INPUT_ID = 'chat-input';
+
 interface MessageInputProps {
   characters: Character[];
   activeCharacterId: string | null;
   onCharacterChange: (id: string) => void;
+  /** Controles extra junto al selector de modelo. */
+  leftSlot?: React.ReactNode;
   rightSlot?: React.ReactNode;
   onGameCommand?: () => void;
 }
 
-export function MessageInput({ characters, activeCharacterId, onCharacterChange, rightSlot, onGameCommand }: MessageInputProps) {
+export function MessageInput({ characters, activeCharacterId, onCharacterChange, leftSlot, rightSlot, onGameCommand }: MessageInputProps) {
   const [text, setText] = useState('');
   const [showCharMenu, setShowCharMenu] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -88,7 +93,7 @@ export function MessageInput({ characters, activeCharacterId, onCharacterChange,
           y en móvil no siempre cabe junto al selector — que baje de línea en vez
           de desbordar o achicar el selector hasta ilegible. */}
       <div className="flex items-center justify-between flex-wrap gap-y-1.5 mb-2">
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center flex-wrap gap-x-3 gap-y-1.5 min-w-0">
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setShowCharMenu((v) => !v)}
@@ -145,6 +150,7 @@ export function MessageInput({ characters, activeCharacterId, onCharacterChange,
         )}
       </div>
       <ModelSelector />
+      {leftSlot}
       </div>
       {rightSlot && <div className="flex-shrink-0">{rightSlot}</div>}
       </div>
@@ -155,6 +161,7 @@ export function MessageInput({ characters, activeCharacterId, onCharacterChange,
         style={{ background: 'var(--surface-2)' }}
       >
         <textarea
+          id={CHAT_INPUT_ID}
           ref={textareaRef}
           value={text}
           onChange={(e) => setText(e.target.value)}

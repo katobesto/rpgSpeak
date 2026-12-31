@@ -191,6 +191,7 @@ export function SettingsPanel() {
           {tab === 'appearance' && (
             <>
               <NarrationStyleSection />
+              <SuggestedActionsSection />
 
               <Section title="Voz">
                 <ToggleRow
@@ -2829,6 +2830,29 @@ function NarrationStyleSection() {
         {options.find(o => o.id === current)?.desc}
         {saved && <span className="ml-2 text-emerald-400">✓ Guardado</span>}
       </p>
+    </Section>
+  );
+}
+
+// ─── Respuestas sugeridas (modo RPG) ──────────────────────────────────────────
+
+function SuggestedActionsSection() {
+  const { user, setAuth } = useAuthStore();
+  const save = useMutation({
+    mutationFn: (enabled: boolean) => authApi.updateProfile({ suggestedActionsEnabled: enabled }),
+    onSuccess: (data) => setAuth(data.token, data.user),
+  });
+
+  return (
+    <Section title="Modo RPG">
+      <ToggleRow
+        label="Respuestas sugeridas"
+        description="Tras cada respuesta te propone entre 2 y 5 acciones para elegir. Si lo desactivas, escribes tú todos los mensajes."
+        checked={save.isPending ? save.variables : (user?.suggestedActionsEnabled ?? true)}
+        disabled={save.isPending}
+        onChange={(v) => save.mutate(v)}
+      />
+      {save.isError && <p role="alert" className="text-xs text-red-400">No se pudo guardar. Inténtalo de nuevo.</p>}
     </Section>
   );
 }

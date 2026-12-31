@@ -34,7 +34,7 @@ export const authApi = {
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
 
-  updateProfile: (updates: { displayName?: string; appearance?: string; narrationStyle?: string }) =>
+  updateProfile: (updates: { displayName?: string; appearance?: string; narrationStyle?: string; suggestedActionsEnabled?: boolean }) =>
     authRequest<LoginResponse>('/auth/me', {
       method: 'PATCH',
       body: JSON.stringify(updates),

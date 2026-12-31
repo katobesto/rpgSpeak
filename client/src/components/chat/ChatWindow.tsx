@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useBackHandler } from '../../hooks/useBackHandler.ts';
 import { MessageList, type MessageListHandle } from './MessageList.tsx';
 import { MessageInput } from './MessageInput.tsx';
+import { ImaginationSelect } from './ImaginationSelect.tsx';
 import { GroupPanel } from './GroupPanel.tsx';
 import { SummaryModal } from './SummaryModal.tsx';
 import { ContextModal } from './ContextModal.tsx';
@@ -636,7 +637,7 @@ export function ChatWindow() {
             messages={visibleMessages}
             characters={characters}
             highlightedMessageId={highlightedMessageId}
-            onChooseAction={adventureMode && deathLoop?.status !== 'dead' ? chooseAction : undefined}
+            onChooseAction={adventureMode && (user?.suggestedActionsEnabled ?? true) && deathLoop?.status !== 'dead' ? chooseAction : undefined}
           />
         </div>
       </div>
@@ -690,6 +691,7 @@ export function ChatWindow() {
           activeCharacterId={activeCharacterId}
           onCharacterChange={handleCharacterChange}
           onGameCommand={() => setBattleOpen(true)}
+          leftSlot={adventureMode ? <ImaginationSelect conversation={activeConversation} /> : undefined}
           rightSlot={<ContinueButtons />}
         />
       )}

@@ -13,6 +13,8 @@ export interface User {
   role: UserRole;
   isActive: boolean;
   narrationStyle: NarrationStyle;
+  /** Modo RPG: ofrecer respuestas sugeridas como botones. false = lo escribe todo él. */
+  suggestedActionsEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -157,6 +159,27 @@ export function effectiveDiceDifficulty(
 ): DiceDifficulty {
   if (saved === undefined || saved === null) return adventureMode ? 1 : 0;
   return saved;
+}
+
+/**
+ * Cuánta imaginación pone el modelo en las historias RPG, POR CONVERSACIÓN (vive
+ * en `conversation.metadata.imagination`). Regula tres cosas a la vez: lo
+ * previsible de la narración, lo atrevido de las acciones sugeridas y cada
+ * cuántos turnos sin avance el servidor pide un giro (ver story-advance.ts).
+ */
+export type ImaginationLevel = 0 | 1 | 2 | 3;
+
+export const IMAGINATION_LEVELS: ReadonlyArray<{ level: ImaginationLevel; label: string; hint: string }> = [
+  { level: 0, label: 'Sobria',       hint: 'Fiel a lo establecido, sin sorpresas. Avanza despacio.' },
+  { level: 1, label: 'Equilibrada',  hint: 'Algún cambio de rumbo, siempre lógico.' },
+  { level: 2, label: 'Imaginativa',  hint: 'Giros que no ves venir y personajes con iniciativa.' },
+  { level: 3, label: 'Desatada',     hint: 'Giros audaces y muy frecuentes.' },
+];
+
+export const DEFAULT_IMAGINATION: ImaginationLevel = 2;
+
+export function effectiveImagination(saved: unknown): ImaginationLevel {
+  return IMAGINATION_LEVELS.find((l) => l.level === saved)?.level ?? DEFAULT_IMAGINATION;
 }
 
 /**
@@ -510,6 +533,9 @@ export interface MessageMetadata {
   /** Modo RPG: acciones que el modelo propone al jugador tras esta respuesta.
    *  Se muestran como botones mientras sea el último mensaje. */
   suggestedActions?: string[];
+  /** Modo RPG: ¿movió esta respuesta la historia (evento, cambio de lugar o giro
+   *  pedido por el servidor)? Sirve para detectar escenas estancadas. */
+  storyProgress?: boolean;
   /** true = el árbitro dedicado ya resolvió una tirada para este mensaje y el
    *  modal sigue abierto (ver onDicePending) — MessageItem lo oculta mientras
    *  esto sea true, aunque el contenido ya se haya generado y aplicado con

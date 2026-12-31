@@ -5,8 +5,9 @@ import { initDb } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrations.js';
 import { messages as messagesTable } from '../src/db/schema.js';
 import { generateStream } from '../src/core/conversation/engine.js';
+import { updateProfile } from '../src/modules/auth/auth.service.js';
 import { extractActionChoices } from '../src/core/conversation/action-choices.js';
-import { detectStoryAdvance } from '../src/core/conversation/story-advance.js';
+import { detectStoryAdvance, turnsWithoutProgress } from '../src/core/conversation/story-advance.js';
 
 const BLOCK = '```acciones\n- Ataco al lobo\n- Huyo al bosque\n- Pido ayuda a Meira\n```';
 const ACTIONS = ['Ataco al lobo', 'Huyo al bosque', 'Pido ayuda a Meira'];
@@ -50,19 +51,20 @@ const EVENTS = JSON.stringify([
   { id: 'e2', title: 'El rey lobo', description: 'Aparece el rey', trigger: 'en la guarida', importance: 10, timestamp: '' },
 ]);
 
-async function runTurn(adventure: boolean, reply: string, second = 'Ataco al lobo') {
+async function runTurn(adventure: boolean, reply: string, second = 'Ataco al lobo', opts: { imagination?: number; turns?: number; noChoices?: boolean } = {}) {
   const db = initDb(':memory:');
   runMigrations(db);
   const now = new Date().toISOString();
   db.run(sql`INSERT INTO characters (id, name, created_at, updated_at) VALUES ('m', 'Meira', ${now}, ${now})`);
   db.run(sql`INSERT INTO providers (id, name, type, base_url, default_model, is_enabled, config, created_at, updated_at) VALUES ('p', 'Mock', 'openai', 'http://localhost:1', 'mock', 1, '{}', ${now}, ${now})`);
   db.run(sql`INSERT INTO stories (id, name, adventure_mode, persistent_events, created_at, updated_at) VALUES ('s', 'Historia', ${adventure ? 1 : 0}, ${EVENTS}, ${now}, ${now})`);
-  db.run(sql`INSERT INTO conversations (id, title, active_character_id, created_at, updated_at) VALUES ('c', 'Chat', 'm', ${now}, ${now})`);
+  db.run(sql`INSERT INTO conversations (id, title, active_character_id, user_id, metadata, created_at, updated_at) VALUES ('c', 'Chat', 'm', 'user-admin', ${JSON.stringify(opts)}, ${now}, ${now})`);
   db.run(sql`INSERT INTO conversation_characters (conversation_id, character_id, "order", affinity) VALUES ('c', 'm', 0, 50)`);
   db.run(sql`INSERT INTO conversation_stories (conversation_id, story_id) VALUES ('c', 's')`);
   for (const [key, value] of [['defaultProviderId', 'p'], ['defaultModelId', 'mock']]) {
     db.run(sql`INSERT INTO settings (key, value, updated_at) VALUES (${key}, ${value}, ${now}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
   }
+  if (opts.noChoices) updateProfile('user-admin', { suggestedActionsEnabled: false });
   const prompts: string[] = [];
   mock.method(globalThis, 'fetch', async (_url: unknown, init?: { body?: string }) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
@@ -81,7 +83,7 @@ async function runTurn(adventure: boolean, reply: string, second = 'Ataco al lob
     });
     await send('Entro en el claro');
     const first = done;
-    await send(second);
+    for (let i = 1; i < (opts.turns ?? 2); i++) await send(second);
     const saved = db.select().from(messagesTable).all().find((m) => m.role === 'assistant')!;
     return { first, prompts, saved, metadata: JSON.parse(saved.metadata as unknown as string) as { suggestedActions?: string[] } };
   } finally {
@@ -117,12 +119,58 @@ test('«Continua» en modo RPG empuja hacia el siguiente evento del guion, sin t
   assert.doesNotMatch(prompts[1], /## Tiradas de dados|Responde a ESTA acción|Siembra un gancho|EXACTAMENTE desde donde/);
   // El turno normal conserva su regla y avanza poco a poco.
   assert.match(prompts[0], /Responde a ESTA acción/);
-  assert.match(prompts[0], /La historia avanza poco a poco/);
+  assert.match(prompts[0], /La historia avanza en cada respuesta/);
   assert.match(prompts[0], /## Tiradas de dados/);
 });
 
 test('sin modo RPG «Continúa» sigue significando seguir la escena', async () => {
   const { prompts } = await runTurn(false, 'El lobo gruñe.', 'Continúa');
   assert.match(prompts[1], /EXACTAMENTE desde donde se ha quedado/);
-  assert.doesNotMatch(prompts[1], /Haz avanzar la historia|La historia avanza poco a poco/);
+  assert.doesNotMatch(prompts[1], /Haz avanzar la historia|La historia avanza en cada respuesta/);
+});
+
+const PUSH = /La escena lleva varios turnos en el mismo punto/;
+
+test('modo RPG: el siguiente evento del guion se ve siempre y las opciones llevan hacia él', async () => {
+  const { prompts } = await runTurn(true, 'El lobo gruñe.', 'Le cuento a Meira un chiste sobre gallinas');
+  assert.match(prompts[1], /Próximo destino: «El puente roto»/);
+  assert.match(prompts[1], /Una o dos de ellas tienen que llevar a un avance real de la historia: acercar al jugador al «Próximo destino»/);
+});
+
+test('una escena estancada recibe un empujón, y el contador vuelve a empezar', async () => {
+  const { prompts } = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 2, turns: 9 });
+  assert.deepEqual(prompts.map((p) => PUSH.test(p)), [false, false, false, true, false, false, false, true, false]);
+  assert.doesNotMatch(prompts[3], /Siembra un gancho|lo que no afecta a lo que ocurre ahora, no entra/);
+});
+
+test('el nivel de imaginación cambia la frecuencia del empujón y el tono', async () => {
+  const wild = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 3, turns: 4 });
+  assert.deepEqual(wild.prompts.map((p) => PUSH.test(p)), [false, false, true, false]);
+  assert.match(wild.prompts[0], /Sé muy imaginativo/);
+  const sober = await runTurn(true, 'El lobo gruñe.', 'Miro al lobo', { imagination: 0, turns: 6 });
+  assert.ok(sober.prompts.every((p) => !PUSH.test(p) && /Tono sobrio/.test(p)));
+});
+
+test('cambiar de lugar o vivir un evento cuenta como avance', async () => {
+  const event = await runTurn(true, 'El puente cede.\n[EVENTO_OCURRIDO:El puente roto]', 'Sigo');
+  assert.equal((event.metadata as { storyProgress?: boolean }).storyProgress, true);
+  assert.match(event.prompts[1], /Próximo destino: «El rey lobo»/);
+  const place = await runTurn(true, 'Llegas.\n[UBICACION:Río]', 'Sigo');
+  assert.equal((place.metadata as { storyProgress?: boolean }).storyProgress, true);
+});
+
+test('las partidas anteriores a la marca de avance no cuentan como estancadas', () => {
+  const old = { role: 'assistant' as const, metadata: {} };
+  const still = { role: 'assistant' as const, metadata: { storyProgress: false } };
+  assert.equal(turnsWithoutProgress([old, old]), 0);
+  assert.equal(turnsWithoutProgress([old, still, { role: 'user', metadata: {} }, { role: 'assistant', metadata: { aborted: true } }, still]), 2);
+});
+
+test('si el usuario quita las respuestas sugeridas, no se piden pero la historia sigue avanzando', async () => {
+  const { prompts, metadata, saved } = await runTurn(true, `El lobo gruñe.\n${BLOCK}`, 'Miro al lobo', { noChoices: true });
+  for (const p of prompts) assert.doesNotMatch(p, /```acciones|acciones sugeridas/i);
+  assert.match(prompts[1], /La historia avanza en cada respuesta/);
+  assert.match(prompts[1], /Próximo destino: «El puente roto»/);
+  assert.equal(metadata.suggestedActions, undefined);
+  assert.equal(saved.content, 'El lobo gruñe.');
 });

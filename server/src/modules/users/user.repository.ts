@@ -14,6 +14,7 @@ interface DbUserRow {
   role: string;
   is_active: number;
   narration_style: string;
+  suggested_actions: number;
   created_at: string;
   updated_at: string;
 }
@@ -28,6 +29,7 @@ function rowToUser(row: DbUserRow): User {
     role:           row.role as UserRole,
     isActive:       Boolean(row.is_active),
     narrationStyle: (row.narration_style ?? 'normal') as User['narrationStyle'],
+    suggestedActionsEnabled: row.suggested_actions !== 0,
     createdAt:      row.created_at,
     updatedAt:      row.updated_at,
   };

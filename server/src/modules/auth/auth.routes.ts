@@ -27,6 +27,7 @@ const updateProfileSchema = z.object({
   displayName:    z.string().min(1, 'El nombre no puede estar vacío').max(50).optional(),
   appearance:     z.string().max(2000).optional(),
   narrationStyle: z.enum(['normal', 'medium', 'short']).optional(),
+  suggestedActionsEnabled: z.boolean().optional(),
 });
 
 function isLocalhost(ip: string | undefined): boolean {
@@ -111,10 +112,11 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     const result = updateProfileSchema.safeParse(req.body);
     if (!result.success) throw new ValidationError(result.error.issues[0].message);
 
-    const updates: { displayName?: string; appearance?: string; narrationStyle?: string } = {};
+    const updates: Parameters<typeof updateProfile>[1] = {};
     if (result.data.displayName    !== undefined) updates.displayName    = result.data.displayName.trim();
     if (result.data.appearance     !== undefined) updates.appearance     = result.data.appearance;
     if (result.data.narrationStyle !== undefined) updates.narrationStyle = result.data.narrationStyle;
+    if (result.data.suggestedActionsEnabled !== undefined) updates.suggestedActionsEnabled = result.data.suggestedActionsEnabled;
 
     const auth = updateProfile(userId, updates);
     if (!auth) throw new UnauthorizedError();

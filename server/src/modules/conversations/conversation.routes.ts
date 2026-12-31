@@ -169,6 +169,20 @@ export const conversationRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ success: true, data: updated });
   });
 
+  // PATCH /api/conversations/:id/imagination — cuánta imaginación pone el modelo en
+  // ESTA conversación RPG (0-3: Sobria → Desatada). Vive en metadata.
+  app.patch<{ Params: { id: string } }>('/:id/imagination', async (req, reply) => {
+    const result = z.object({ imagination: z.number().int().min(0).max(3) }).safeParse(req.body);
+    if (!result.success) throw new ValidationError(result.error.issues[0].message);
+    const conv = convRepo.findById(req.params.id);
+    if (!conv) throw new NotFoundError('Conversation', req.params.id);
+
+    const updated = convRepo.update(req.params.id, {
+      metadata: { ...(conv.metadata ?? {}), imagination: result.data.imagination },
+    });
+    return reply.send({ success: true, data: updated });
+  });
+
   // PATCH /api/conversations/:id/characters/:charId/affinity
   app.patch<{ Params: { id: string; charId: string } }>(
     '/:id/characters/:charId/affinity',
